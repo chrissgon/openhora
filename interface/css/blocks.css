@@ -1151,6 +1151,22 @@
 .wb-blk-dcd-textlink { flex: none; font-size: 13px; color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; text-decoration-color: var(--wb-link); }
 .wb-blk-dcd-textlink:hover { text-decoration-thickness: 2px; }
 .wb-blk-dcd-kept { margin-top: 4px; }
+.wb-blk-dcd-chg-btn { align-self: flex-start; gap: 6px; }
+.wb-blk-dcd-chg-code { overflow-wrap: anywhere; }
+.wb-blk-dcd-chg-list { margin-top: 4px; gap: 6px; }
+.wb-blk-dcd-chg-file { min-width: 0; overflow-wrap: anywhere; }
+.wb-blk-dcd-chg-file > .wb-blk-dcd-chg-path { display: block; }
+.wb-blk-dcd-chg-sum { display: flex; flex-direction: column; min-width: 0; }
+.wb-blk-dcd-chg-path { color: var(--pui-text); font-weight: 400; overflow-wrap: anywhere; }
+.wb-blk-dcd-chg-about { font-weight: 400; overflow-wrap: anywhere; }
+.wb-blk-dcd-chg-lines { padding: 4px 0; font-family: var(--wb-font-mono); font-size: 12px; line-height: 1.5; }
+.wb-blk-dcd-ln { display: flex; margin: 0; padding: 0 8px 0 0; color: var(--pui-text); }
+.wb-blk-dcd-ln-s { flex: none; width: 20px; text-align: center; user-select: none; }
+.wb-blk-dcd-ln-t { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-blk-dcd-ln.is-add { background-color: color-mix(in oklab, var(--pui-success) 16%, transparent); }
+.wb-blk-dcd-ln.is-gone { background-color: color-mix(in oklab, var(--pui-error) 14%, transparent); }
+.wb-blk-dcd-ln.is-place, .wb-blk-dcd-ln.is-word { padding: 4px 8px 2px 20px; font-family: var(--wb-font-system); color: var(--pui-text-muted); }
+.wb-blk-dcd-more { padding: 0; border: 0; background: none; font-family: var(--wb-font-system); cursor: pointer; }
 .wb-blk-dcd-waits { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--pui-radius); background-color: var(--wb-sunken); }
 .wb-blk-dcd-wlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .wb-blk-dcd-witem { display: flex; flex-direction: column; gap: 2px; padding-left: 0; }

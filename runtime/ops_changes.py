@@ -3,7 +3,7 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""The changed lines of a card, for the person who is about to say yes (package SHOW-CHANGES-1): a read, in the terminal.
+"""The changed lines of a card, for the person who is about to say yes (packages SHOW-CHANGES-1 and 2): a read, in the terminal and on the page.
 
   changes(project, pending_id, file=None)   what the change set of a card changes: its files, and their lines as a diff
   changes_text(found)                       the same as the text the terminal prints, in the project's language
@@ -275,8 +275,8 @@ def _one(ctx: dict, made: dict, item: dict, before, scratch: str) -> tuple:
 def changes(project: str, pending_id: int, file: str | None = None) -> dict:
     """What the change set of a card changes: {"pending_id", "sends" (whether the card sends the set, or only shows it), "changeset_sha256", "project_commit", "total" (files of the
     set), "files": [{"path", "change" ("new", "changed" or "removed"), "added", "removed" (lines; null for a file that is no text), "binary",
-    "executable", "notes" ([key of a phrase, its fields])}], "refused": [{"path", "reason"}], "waiting" (the paths of the documents that wait outside the set), "masked", "coded"
-    (lines), "diff" (null when all of it is over DIFF_MAX: the list alone), "language"}. With `file`, that file alone, whatever its size. The card may be open or closed. It
+    "executable", "notes" ([key of a phrase, its fields])}], "refused": [{"path", "reason", "why" (the key of the reason's sentence, or null)}], "waiting" (the paths of the documents that wait outside the set), "masked", "coded"
+    (lines), "words" ({key: the English sentence} of the texts a person reads: the page is in English, and says what the terminal says), "diff" (null when all of it is over DIFF_MAX: the list alone), "language"}. With `file`, that file alone, whatever its size. The card may be open or closed. It
     reads and records nothing, and approves nothing."""
     ctx = core.context(project)
     item = core._stored(ctx, ctx["store"].pending_get, pending_id)
@@ -284,9 +284,9 @@ def changes(project: str, pending_id: int, file: str | None = None) -> dict:
     commit = made.get("project_commit")
     if not isinstance(commit, str) or not changeset.COMMIT.fullmatch(commit):
         raise _refusal(ctx, "CHG_REFUSED_DIFFERENT", id=pending_id)
-    refused = [{"path": hidden_text.line_path(r["path"]), "reason": _coded(r["reason"])[0]} for r in made.get("refused") or made.get("without") or []]
+    refused = [{"path": hidden_text.line_path(r["path"]), "reason": _coded(r["reason"])[0], "why": WHY.get(r["reason"])} for r in made.get("refused") or made.get("without") or []]
     every = sorted([*made["files"], *({"path": path, "gone": True} for path in made["removed"])], key=lambda f: f["path"])
-    wanted = every if file is None else [f for f in every if file in (f["path"], hidden_text.shown_path(f["path"]))]
+    wanted = every if file is None else [f for f in every if file in (f["path"], hidden_text.shown_path(f["path"]), hidden_text.line_path(f["path"]))]
     if not wanted and file is not None:
         named = {hidden_text.shown_path(file), hidden_text.line_path(file)}
         why = next((r["reason"] for r in refused if r["path"] in named), None)
@@ -312,7 +312,7 @@ def changes(project: str, pending_id: int, file: str | None = None) -> dict:
     return {"pending_id": pending_id, "sends": sends, "changeset_sha256": made["sha256"], "project_commit": commit, "total": len(every), "files": files, "refused": refused,
             "waiting": [hidden_text.line_path(h["path"]) for h in (item.get("payload") or {}).get("held") or []],
             "masked": sum(f.get("masked", 0) for f in files), "coded": sum(f.get("coded", 0) for f in files), "diff": None if diff is None else "\n".join(diff),
-            "language": ctx["cfg"].get("language")}
+            "words": {key: phrases.en(key) for key in phrases.TABLE["en"] if key.startswith("CHG_")}, "language": ctx["cfg"].get("language")}
 
 
 def _printed(diff: str, say) -> list:

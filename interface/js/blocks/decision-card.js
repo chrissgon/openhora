@@ -27,8 +27,8 @@ import { scrollIn } from "./scroll-in.js";
 import { kindLower } from "./inbox-model.js";
 import { findHidden, withMarks } from "./hidden-text.js";
 import {
-  COPY, PLAIN_KINDS, PLAN_COLUMNS, ROUTE_BUTTONS, VERDICTS, avatarName, buttonsFor, cardName, dropHint, dropRefusal, goAheadLabel, hiddenLine, isJob,
-  nextLabel, reopenedLine, resultText, waitsFor, withheldLine,
+  COPY, LINE_MAX, PLAIN_KINDS, PLAN_COLUMNS, ROUTE_BUTTONS, VERDICTS, avatarName, buttonsFor, cardName, changeLines, changesOf, dropHint, dropRefusal,
+  goAheadLabel, hiddenLine, isJob, moreLabel, nextLabel, reopenedLine, resultText, waitsFor, withheldLine,
 } from "./decision-card-model.js";
 
 /**
@@ -43,19 +43,22 @@ import {
  * @typedef {{ returned: string[], kept: string[], ending: string, taskId: number, limit: string, maxBytes: number, drop?: "idle" | "over" | "refused", handed?: string | null }} ReviewContent
  * @typedef {{ how: "agent" | "delegation" | "peers", agent?: CardAgent, delegation?: string }} ResolvedBy
  * @typedef {{ outcome: string, by?: ResolvedBy, reopened?: boolean, left: number }} Resolved
+ * @typedef {{ busy?: boolean, failure?: Failure | null, found?: Record<string, any> | null, parts?: Record<string, { busy?: boolean, failure?: Failure | null, diff?: string }> }} ChangesState
+ *   the changed lines of a card that holds changed files (SHOW-CHANGES-2): nothing until the person presses "Show the changes"; `parts`: the lines of one file, asked for alone
  * @typedef {{ text: string, command?: string, word?: string }} Failure `word`: the word whose request failed (the card knows the last one it sent)
  * @typedef {{
  *   id: number, kind: string, title: string, hash: string, agent: CardAgent, projectName: string, age: string, actions: string[],
  *   project?: string, back?: string | null, text?: string, effect?: EffectContent, plan?: PlanContent, route?: RouteContent,
  *   review?: ReviewContent, busy?: string | null, failure?: Failure | null, withheld?: string[], lan?: boolean, plain?: boolean,
  *   resolved?: Resolved | null, phone?: boolean, typed?: { answer?: string, note?: string, comment?: string }, loading?: boolean, request?: string,
+ *   changes?: ChangesState | null,
  * }} CardModel
  * @typedef {{ hash: string, note?: string, answer?: string, comment?: string, goAhead?: string[], flow?: string }} AnswerPayload
  * @typedef {{
  *   onClose: () => void, onBack: () => void, onAnswer: (id: number, word: string, payload: AnswerPayload) => void, onStale: (id: number) => void,
  *   agentHref: (agent: string) => string, onTyped?: (field: "answer" | "note" | "comment", text: string, hash: string) => void, onPlain?: (on: boolean) => void, onCopy?: (text: string) => void, onOpenPath?: (path: string) => void,
  *   onChooseFlow?: (id: number) => void, onHandFile?: (id: number, file: File) => void, onVerdict?: (id: number, word: string) => void,
- *   onNext?: () => void, onReopen?: (id: number) => void,
+ *   onNext?: () => void, onReopen?: (id: number) => void, onChanges?: (id: number, path?: string) => void,
  *   agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined, bare?: boolean,
  *   markdown?: (text: string) => HTMLElement,
  * }} CardHandlers
@@ -368,6 +371,66 @@ export function createDecisionCard(handlers) {
     return node;
   }
 
+  /** @param {import("./decision-card-model.js").ChangeLine} line @param {string} key */
+  function changeLine(line, key) {
+    if (line.kind === "place" || line.kind === "word") return h("p", { class: `wb-blk-dcd-ln is-${line.kind}`, text: line.text });
+    const text = h("span", { class: "wb-blk-dcd-ln-t" });
+    const cut = line.text.length > LINE_MAX && !opened.has(key);
+    text.append(cut ? line.text.slice(0, LINE_MAX) : line.text);      // text, never markup: a changed file may hold a page's code
+    if (cut) {
+      const more = h("button", { class: "wb-blk-dcd-textlink wb-blk-dcd-more", type: "button", "data-key": key, text: moreLabel(line.text.length - LINE_MAX) });
+      more.addEventListener("click", () => { opened.add(key); text.replaceChildren(line.text); });
+      text.append(" ", more);
+    }
+    return h("div", { class: `wb-blk-dcd-ln is-${line.kind}` }, h("span", { class: "wb-blk-dcd-ln-s", text: line.kind === "add" ? "+" : line.kind === "gone" ? "-" : " " }), text);
+  }
+
+  /** The lines of one file, drawn when it is opened: a long change is not drawn before it is asked for. @param {CardModel} m @param {import("./decision-card-model.js").ChangedFile} file @param {number} at */
+  function changedFile(m, file, at) {
+    const about = h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-chg-about", text: file.about });
+    const title = h("span", { class: "wb-blk-t-code wb-blk-dcd-chg-path", text: file.title });
+    if (!file.lines.length && !file.asks) return h("li", { class: "wb-blk-dcd-chg-file" }, title, about);
+    const key = `changes ${at} ${file.path}`;
+    const inside = h("div", { class: "wb-blk-block wb-blk-dcd-chg-lines", tabindex: "0", role: "region", "aria-label": file.title, translate: "no", "data-key": `${key} lines` });
+    const node = /** @type {HTMLDetailsElement} */ (h("details", { class: "wb-blk-dcd-disc wb-blk-dcd-chg-disc" }, h("summary", { "data-key": key }, icon("chevron-right", 16), h("span", { class: "wb-blk-dcd-chg-sum" }, title, about)), inside));
+    const drawLines = () => {
+      const part = ((m.changes && m.changes.parts) || {})[file.path] || {};
+      const found = m.changes && m.changes.found;
+      const lines = file.lines.length ? file.lines : typeof part.diff === "string" ? changeLines(part.diff, (found && found.words) || {}).flatMap((f) => f.lines) : null;
+      if (lines) inside.replaceChildren(...lines.map((line, n) => changeLine(line, `${key} line ${n}`)));
+      else if (part.failure) inside.replaceChildren(h("p", { class: "wb-blk-dcd-ln is-word", text: part.failure.text }));
+      else inside.replaceChildren(spinner(16));
+      if (!lines && !part.busy && !part.failure && handlers.onChanges) handlers.onChanges(m.id, file.path);
+    };
+    if (opened.has(key)) { node.open = true; drawLines(); }
+    node.addEventListener("toggle", () => {
+      if (node.open === opened.has(key)) return;      // a redraw opened it again
+      if (node.open) { opened.add(key); drawLines(); } else { opened.delete(key); inside.replaceChildren(); }
+    });
+    return h("li", { class: "wb-blk-dcd-chg-file" }, node);
+  }
+
+  /**
+   * "Show the changes" of a card that holds changed files, and what it opened: the files, each with its lines. Nothing is read before the press.
+   * @param {CardModel} m
+   */
+  function changesPart(m) {
+    const now = m.changes;
+    if (!now || !handlers.onChanges) return null;
+    if (!now.found) {
+      const press = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-dcd-chg-btn", type: "button", "data-key": "changes", "aria-busy": now.busy ? "true" : null }, now.busy ? spinner(12) : icon("list", 16), COPY.changes);
+      /** @type {HTMLButtonElement} */ (press).disabled = Boolean(now.busy);
+      press.addEventListener("click", () => { if (handlers.onChanges) handlers.onChanges(m.id); });
+      return h("div", { class: "wb-blk-dcd-sec" }, press,
+        now.failure ? h("div", { class: "wb-blk-note pui-soft pui-error", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: now.failure.text })) : null);
+    }
+    const all = changesOf(now.found);
+    return h("div", { class: "wb-blk-dcd-sec wb-blk-dcd-chg", role: "group", "aria-label": all.head[0] },
+      h("strong", { class: "wb-blk-t-name", text: all.head[0] }), ...all.head.slice(1).map((line) => h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-chg-code", text: line })),
+      h("ul", { class: "wb-blk-dcd-paths wb-blk-dcd-chg-list" }, ...all.files.map((file, at) => changedFile(m, file, at)), ...all.others.map((line) => h("li", { class: "wb-blk-t-small wb-blk-dcd-chg-file", text: line }))),
+      ...all.told.map((line) => h("p", { class: "wb-blk-dcd-line", text: line })));
+  }
+
   // --- the kinds -------------------------------------------------------------------------------------------------------------
 
   /** @param {CardModel} m @param {Failure | null} failure */
@@ -376,7 +439,7 @@ export function createDecisionCard(handlers) {
     const deliver = effect.variant === "deliver";
     const line = deliver ? (m.lan ? COPY.lanLine : COPY.deliverLine) : COPY.publishLine;
     if (!deliver) {
-      return [titleRow(m), exactBlock(COPY.publishLabel, COPY.publishName, effect.text), lineOf(line), typedField("note", Boolean(m.busy)), ...failureOf(failure),
+      return [titleRow(m), exactBlock(COPY.publishLabel, COPY.publishName, effect.text), changesPart(m), lineOf(line), typedField("note", Boolean(m.busy)), ...failureOf(failure),
         ...wordButtons(m)];
     }
     // what this computer's own page read for the delivery: never drawn over the local network, where the host reads none of it
@@ -526,7 +589,7 @@ export function createDecisionCard(handlers) {
       node.addEventListener("click", () => { if (handlers.onVerdict) handlers.onVerdict(m.id, word); });
       return node;
     }));
-    return [titleRow(m), text(m), files, lineOf(`Ending: ${review.ending}`), typedField("comment", Boolean(m.busy)), dropZone(m),
+    return [titleRow(m), text(m), changesPart(m), files, lineOf(`Ending: ${review.ending}`), typedField("comment", Boolean(m.busy)), dropZone(m),
       disclosure(COPY.verdict, verdicts), ...failureOf(failure), ...wordButtons(m)];
   }
 
@@ -541,7 +604,7 @@ export function createDecisionCard(handlers) {
     if (m.kind === "plan" && m.plan) return planBody(m, failure);
     if (m.kind === "question" && m.route) return routeBody(m, failure);
     if (m.kind === "review" && m.review) return reviewBody(m, failure);
-    if (m.kind === "question") return [titleRow(m), text(m), typedField("answer", Boolean(m.busy)), ...failureOf(failure), ...wordButtons(m)];
+    if (m.kind === "question") return [titleRow(m), text(m), changesPart(m), typedField("answer", Boolean(m.busy)), ...failureOf(failure), ...wordButtons(m)];
     if (m.kind === "your_document") return [titleRow(m), text(m), lineOf(COPY.documentLine)];
     return [titleRow(m), text(m), ...failureOf(failure), ...wordButtons(m)];   // an acceptance, and a kind the page does not know (no button for a word it does not know)
   }

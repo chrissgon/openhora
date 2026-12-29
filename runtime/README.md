@@ -277,7 +277,7 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `ops_activity.py`: What happened, and when (PAGE-TODAY): `clock` and `task-history`, and the `done_at` of the page's `status`. Reads only.
 
-`ops_changes.py`: The changed lines of a card (SHOW-CHANGES-1): `changes`, for the terminal alone: the change set the card sends, checked by its hash, as a diff made by git with nobody's settings. Reads only.
+`ops_changes.py`: The changed lines of a card (SHOW-CHANGES-1): `changes`, for the terminal and the page: the change set the card sends, checked by its hash, as a diff made by git with nobody's settings. Reads only.
 
 `natural_writes.py`: A write asked in words (NR-5, limit L61): the registry of the families, the toolkit they read lines with, `candidate`, `read`, `check_writes` and `problems`, a delegate to the gate's `turn_gate.value_problems` (S41-7: the fuzz's value oracle moved there, unchanged); pure. Its families are `natural_writes_calendar.py`, `natural_writes_files.py` and (NR-5b) `natural_writes_mail.py` BL5B: `items_noun`, "calendar", "mail" or None for the noun of a list line. ITEMS-NEGATION: a noun that a negator reaches (`requests.writes.negators`: "not the calendar", "nao a agenda"; a mark in between or a word that is no article breaks the reach) is the kind the person does not want, so `items_noun` and `items_kind` read "my emails, not the calendar" as mail, and a line that only negates one kind as the other.
 

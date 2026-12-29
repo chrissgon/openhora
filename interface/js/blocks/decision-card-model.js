@@ -83,6 +83,7 @@ export const COPY = Object.freeze({
   verdict: "Record a verdict",
   reopen: "Reopen",
   peers: "reviewed by peers",
+  changes: "Show the changes",
 });
 
 /** The columns of a plan's table, in today's order. */
@@ -201,4 +202,87 @@ export function goAheadLabel(task) {
 /** @param {string} what @returns {string} */
 export function waitsFor(what) {
   return `waits for ${what}`;
+}
+
+// --- the changed lines of a card (SHOW-CHANGES-2) -------------------------------------------------------------------------------------
+
+/**
+ * @typedef {{ kind: "add" | "gone" | "same" | "place" | "word", text: string }} ChangeLine a line of the file with its sign apart, or a word of the platform
+ * @typedef {{ path: string, title: string, about: string, lines: ChangeLine[], asks: boolean }} ChangedFile `asks`: its lines are not here, and are asked for alone
+ * @typedef {{ head: string[], files: ChangedFile[], others: string[], told: string[] }} Changes
+ */
+
+/** 1662 as the terminal says it: 1,662. @param {number} n */
+const grouped = (n) => n.toLocaleString("en-US");
+
+/** The most characters of one line that are drawn at once: the rest waits behind a button that says how many they are. */
+export const LINE_MAX = 500;
+
+/** @param {number} n the characters of a line that are not drawn yet (the sentence is CHG_LINE_MORE of the service's table) */
+export const moreLabel = (n) => `Show ${grouped(n)} more characters`;
+
+/** A sentence of the service's table (`words` of the answer) with its fields filled in; "" for a key it does not hold. */
+const sentence = (/** @type {Record<string, any>} */ words, /** @type {string} */ key, /** @type {Record<string, unknown>} */ fields = {}) =>
+  String((words && words[key]) || "").replace(/\{(\w+)\}/g, (whole, name) => (name in fields ? String(fields[name]) : whole));
+
+/** @param {Record<string, any>} words @param {string} key @param {number} n */
+const counted = (words, key, n) => sentence(words, n === 1 ? `${key}_ONE` : key, { n: grouped(n) });
+
+/**
+ * The lines of a diff, by file: its marks become words of the platform, and a line of a file keeps its sign. The two lines under a heading are left out:
+ * the list says what became of the file. A line of a file begins with "+", "-" or a space, so it is never taken for a heading, a place or a word.
+ * @param {string} diff @param {Record<string, any>} words
+ * @returns {{ path: string, lines: ChangeLine[] }[]}
+ */
+export function changeLines(diff, words) {
+  /** @type {{ path: string, lines: ChangeLine[] }[]} */
+  const files = [];
+  let skip = 0;
+  for (const line of diff.replace(/\n+$/, "").split("\n")) {
+    if (skip) { skip -= 1; continue; }
+    if (line.startsWith("diff ")) { files.push({ path: line.slice(5), lines: [] }); skip = 2; continue; }
+    const file = files[files.length - 1];
+    if (!file || !line) continue;      // the empty line between two files
+    const place = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@$/.exec(line);
+    if (place) file.lines.push({ kind: "place", text: sentence(words, "CHG_FROM_LINE", { n: Number(place[2]) || Number(place[1]) }) });
+    else if (line[0] === "\\") file.lines.push({ kind: "word", text: line.slice(2) });
+    else file.lines.push({ kind: line[0] === "+" ? "add" : line[0] === "-" ? "gone" : "same", text: line.slice(1) });
+  }
+  return files;
+}
+
+/**
+ * What the card draws of the service's answer (`GET .../pending/{id}/changes`), in the words the terminal says it with.
+ * @param {Record<string, any>} found
+ * @returns {Changes}
+ */
+export function changesOf(found) {
+  const words = found.words || {};
+  /** @type {Record<string, any>[]} */
+  const files = found.files || [];
+  const whole = typeof found.diff === "string";
+  const parts = whole ? changeLines(found.diff, words) : [];
+  const total = (/** @type {string} */ key) => files.reduce((sum, f) => sum + (f[key] || 0), 0);
+  const drawn = files.map((f) => {
+    const noText = f.added === null || f.added === undefined;
+    const counts = noText ? "" : [f.change === "removed" ? "" : `+${f.added}`, f.change === "new" ? "" : `-${f.removed}`].filter(Boolean).join(" ");
+    const about = [sentence(words, `CHG_WORD_${String(f.change).toUpperCase()}`), counts, ...(f.notes || []).map((/** @type {[string, Record<string, unknown>]} */ n) => sentence(words, n[0], n[1]))];
+    const own = parts.length && parts[0].path === f.path ? parts.shift() : undefined;      // both are in the order of the list
+    return { path: String(f.path), title: sentence(words, "CHG_FILE", { path: f.path }), about: about.filter(Boolean).join(" \u00b7 "), lines: own ? own.lines : [],
+      asks: !whole && !noText && f.added + f.removed > 0 };
+  });
+  const others = [
+    ...(found.refused || []).map((/** @type {{ path: string, reason: string, why?: string | null }} */ r) => `${sentence(words, "CHG_WORD_REFUSED")} \u00b7 ${r.path || sentence(words, "CHG_WHOLE_SET")} \u00b7 ${(r.why && sentence(words, r.why)) || r.reason}`),
+    ...(found.waiting || []).map((/** @type {string} */ path) => `${sentence(words, "CHG_WORD_WAITING")} \u00b7 ${path}`),
+  ];
+  const told = [];
+  if ((found.refused || []).length) told.push(sentence(words, "CHG_NOT_TEXT_OF_REFUSED"));
+  if ((found.waiting || []).length) told.push(sentence(words, "CHG_WAITING"));
+  if (found.masked) told.push(sentence(words, "CHG_MASKED", { n: found.masked }));
+  if (found.coded) told.push(sentence(words, "CHG_CODED", { n: found.coded }));
+  return {
+    head: [sentence(words, "CHG_HEAD", { id: found.pending_id, files: counted(words, "CHG_FILES", files.length), added: counted(words, "CHG_ADDED", total("added")), removed: counted(words, "CHG_REMOVED", total("removed")) }),
+      sentence(words, found.sends ? "CHG_SET_SENT" : "CHG_SET", { sha: found.changeset_sha256 }), sentence(words, "CHG_COMMIT", { commit: found.project_commit })],
+    files: drawn, others, told,
+  };
 }
