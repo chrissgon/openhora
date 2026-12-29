@@ -1,15 +1,16 @@
 // @ts-check
 // The task detail (UB-16, SCREEN-8, a task's own half): the drawer content of one task with its runs, opened from a room board's row, a feed line or a
 // lane notch's "Open task". Top to bottom (activity REQ-60, REQ-61): the head ("Back to <opener>" with Close when opened from another drawer content,
-// else Close on the title's first line; the title whole; the state badge, with "held" beside it while held), Retry or its withheld line, the held block,
-// and the section "Runs" with one bordered block per run, newest first. It sends nothing: Retry, Copy, Back and Close call their handlers.
+// else Close on the title's first line; the title whole; the state badge, with "held" beside it while held), Retry or its withheld line (and, under Retry, the
+// second choice of a task that a limit stopped: go on from its unfinished files, runtime/go_on.py), the held block,
+// and the section "Runs" with one bordered block per run, newest first. It sends nothing: Retry, the second choice, Copy, Back and Close call their handlers.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { syncChildren, holdFocus } from "./children.js";
 import { spinner } from "./spinner.js";
 import { panel, createHead, title, stateBadge, section, commandBox, errorNote, withheldLine } from "./task-detail-parts.js";
-import { WORDS, costWord, retryOffered, retryName, copyName, runName, taskRegionName } from "./task-detail-model.js";
+import { WORDS, costWord, retryOffered, retryName, goOnName, copyName, runName, taskRegionName } from "./task-detail-model.js";
 
 /**
  * One run as its bordered block: "Run #<n>", the skill and version, the state word and the start time; then Failure (the word with the circle-x mark, in
@@ -65,7 +66,7 @@ export function taskHead({ task, back = null, onBack = () => {}, onClose = () =>
   return head.el;
 }
 
-/** The badge and "held"; under them, the sentence that says why a task had nothing to do. @param {import("./task-detail-model.js").Task} task */
+/** The badge and "held"; under them, the sentence that says why a task had nothing to do, or what the two choices of a stopped task are. @param {import("./task-detail-model.js").Task} task */
 function stateLine(task) {
   const line = h("div", { class: "wb-blk-tk-state" }, stateBadge(task.state || ""), task.held ? h("span", { class: "pui-badge pui-soft pui-muted", text: WORDS.heldBadge }) : null);
   if (!task.note) return line;
@@ -95,10 +96,23 @@ export function retryButton(id, status, button, scope = "") {
 }
 
 /**
- * @param {{ onClose: () => void, onBack?: () => void, onRetry: (id: string) => void, onCopy: (command: string) => void, onGrip?: () => void, size?: string | null }} handlers
+ * The second choice of a stopped task, under Retry, which stays the first: the same outline button, off while either of the two is sent.
+ * @param {string} id @param {boolean} off @param {HTMLButtonElement} [button]
+ */
+export function goOnButton(id, off, button, scope = "") {
+  const b = button || /** @type {HTMLButtonElement} */ (h("button", { class: "pui-btn pui-outline pui-surface wb-blk-tk-retry wb-blk-tk-go-on", type: "button" }, WORDS.goOn));
+  b.setAttribute("aria-label", goOnName(id));
+  b.setAttribute("data-key", `go-on ${scope}/${id}`);
+  if (off) b.setAttribute("disabled", ""); else b.removeAttribute("disabled");
+  b.disabled = off;
+  return b;
+}
+
+/**
+ * @param {{ onClose: () => void, onBack?: () => void, onRetry: (id: string) => void, onGoOn?: (id: string) => void, onCopy: (command: string) => void, onGrip?: () => void, size?: string | null }} handlers
  * `size`: null for the 380 px drawer of a computer; "half" for the phone's bottom sheet at half, with its grip on top.
  */
-export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, onGrip, size = null }) {
+export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onGoOn = () => {}, onCopy, onGrip, size = null }) {
   let hasBack = false;
   let sending = false;
   /** @type {import("./task-detail-model.js").Task} */
@@ -110,9 +124,11 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
   const body = h("div", { class: "pui-card-content wb-blk-tk-body" });
   const actions = h("div", { class: "wb-blk-tk-actions" });
   const retry = retryButton("", "idle");
+  const goOn = goOnButton("", false);
   /** The refusal under Retry, kept while its words stay the same: a new alert node would be announced again on every set. */
   let refusal = { text: "", note: /** @type {HTMLElement | null} */ (null) };
   retry.addEventListener("click", () => { if (!sending) onRetry(current.id); });
+  goOn.addEventListener("click", () => { if (!sending) onGoOn(current.id); });
   el.append(head.el, body);
 
   /**
@@ -137,10 +153,12 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
       sending = status === "sending";
       if (offer.permitted) {
         retryButton(task.id, status, retry, scope);
+        goOnButton(task.id, sending, goOn, scope);
+        const choices = task.goOn ? [retry, goOn] : [retry];
         if (status === "refused" && offer.refusal) {
           if (offer.refusal !== refusal.text || !refusal.note) refusal = { text: offer.refusal, note: errorNote(offer.refusal) };
         } else refusal = { text: "", note: null };
-        syncChildren(actions, refusal.note ? [retry, refusal.note] : [retry]);
+        syncChildren(actions, refusal.note ? [...choices, refusal.note] : choices);
       } else {
         syncChildren(actions, [withheldLine(WORDS.retryWithheld)]);
       }

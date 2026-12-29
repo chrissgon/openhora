@@ -31,6 +31,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import attachments as att  # noqa: E402
 import effects  # noqa: E402
+import go_on  # noqa: E402  (a stopped task's note offers its files only while they can be used)
 import item_refs  # noqa: E402
 import operations  # noqa: E402
 import phrases  # noqa: E402
@@ -148,9 +149,9 @@ def _reduced(row: dict) -> dict:
 def noted(ctx: dict, rows: list, channel, sender=None) -> list:
     """The task rows with the notes `channel` may read, for the reads that show many tasks (`status`, `progress`): the note of a write to the person's own accounts is
     `_reduced` unless the reader may read the person's mail (item_refs.may_read) or is the page opened over the local network, which reads a task's row whole too. A call that names no channel is not known to be the person's, so it gets the reduced
-    note too: the short answer about the state (ops_say.state_reply) is one. Every other row is returned as it is."""
+    note too: the short answer about the state (ops_say.state_reply) is one. Every other row is returned as it is, but that a stopped task's note no longer offers unfinished files that cannot be used (go_on.said)."""
     whole = channel is not None and (ops_actor.label(ctx["cfg"], channel, sender) == ops_actor.LAN_PAGE or item_refs.may_read(ctx, channel, sender))
-    return [row if whole or not _account_task(row) else _reduced(row) for row in rows]
+    return [go_on.said(ctx, row) if whole or not _account_task(row) else _reduced(row) for row in rows]
 
 
 def task_view(ctx: dict, row: dict, channel, sender=None) -> dict:

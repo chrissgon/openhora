@@ -1598,6 +1598,7 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     def stage(case_dir):
         case = {"platforms": sorted(set(platforms_cited(skill_dir)) | set(named))}
         staged, _ = _lab_call(LAB.stage_run, case_dir, eval_cfg, skill_dir, [], case, None)
+        result["staged"] = list(staged)      # also for a start that a limit stops: what it leaves is read without the skill's own files
         return staged
 
     tool_mark = _manifest(adapter).get("cost_stop_marker")

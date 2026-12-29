@@ -603,6 +603,11 @@ FS_TOO_BIG: Encontrei Ana Lima (ana@mail.example), mas ele é grande demais para
 FS_WITHHELD: Encontrei Ana Lima (ana@mail.example), mas não envio por aqui: o arquivo parece conter uma senha ou uma chave.
 FT_SEVERAL_PICK: Encontrei 3 arquivos que combinam. Qual deles vai para a lixeira? Diga o número, por exemplo "o 2".
 FWD_NOT_A_REQUEST: Não atendo mensagens encaminhadas. Para pedir algo, escreva com suas palavras.
+GO_ON_LABEL: Continuar dos arquivos incompletos
+GO_ON_NOT_READABLE: Não dá mais para ler os arquivos incompletos desta tarefa. Comece de novo do zero.
+GO_ON_OFFER: Você pode começar de novo do zero, ou pedir para ela continuar destes arquivos incompletos. Nesse caso, ela confere os arquivos primeiro. Dos dois jeitos, ela pode usar o limite inteiro de novo.
+GO_ON_OTHER_WORK: Outra parte deste pedido ficou pronta depois que esta tarefa foi interrompida. Para não perder esse trabalho, comece esta tarefa de novo do zero.
+GO_ON_PROJECT_CHANGED: Arquivos em que esta tarefa trabalhava foram alterados no seu projeto, então ela não pode continuar de onde parou. Comece de novo do zero.
 GREET_APPROVE: - responder a um pedido de aprovação: "aprovo" ou "sim" para aprovar, "não" para recusar
 GREET_ASK_WORK: - me mande um pedido em uma frase e eu o passo ao agente de planejamento
 GREET_CALENDAR: - criar, mudar ou cancelar eventos na sua agenda, com a sua aprovação
@@ -1356,6 +1361,7 @@ RUN_IMAGE_SMALL_TEXT: Há texto nestas imagens pequeno demais para ler no celula
 RUN_PROJECT_MOVED: O projeto mudou depois que este trabalho começou. Nenhum arquivo deste trabalho foi mexido, mas confira se ele ainda combina com o projeto.
 RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RUN_UNEXPECTED_SHORT: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, abra a tarefa on the platform's page para ver o que ajuda a achar a causa.
+RUN_WENT_ON: Esta tarefa tinha parado no meio e continuou dos arquivos incompletos (3). Leia o resultado com mais atenção.
 RUN_WORK_NOT_READ: Não foi possível ler tudo o que este trabalho mudou, então nada foi colocado no projeto. Responda aqui para ele ser feito de novo, ou cancele o pedido.
 RV_ALREADY: O e-mail já está assim.
 RV_DECIDED: Esse pedido de aprovação já tinha sido decidido antes de eu conseguir ajustá-lo, então nada foi alterado.
@@ -1413,6 +1419,7 @@ TASK_LIMIT_TOKENS: Esta tarefa parou porque chegou ao máximo que uma tarefa pod
 TASK_LIMIT_TOKENS_FILES: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar. Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: 3. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
 TASK_LIMIT_USD: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ <limit>). Ela não terminou, e nada entrou no seu projeto. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
 TASK_LIMIT_USD_FILES: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ <limit>). Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: 3. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
+TASK_TIME_STOPPED: Esta tarefa parou porque chegou ao tempo máximo que pode levar. Ela não terminou, e nada entrou no seu projeto.
 TEAM_STARTED: Este plano cabe no limite que você aprovou, então o trabalho já começou. Este pedido pode usar até <usd> dólares. Para parar tudo: /cancel move the review
 TEAM_WAITS: Este plano está fora do seu limite: it is the only free slot. Nada começou. Ele espera a sua aprovação.
 TEAM_WHY_AGENT: o agente planner não está no limite

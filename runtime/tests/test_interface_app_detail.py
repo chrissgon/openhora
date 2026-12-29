@@ -330,6 +330,37 @@ console.log(JSON.stringify({ writes: writes(), nav, note: el.querySelector(".wb-
 
 
 @needs_node
+def test_a_stopped_task_offers_to_go_on_from_its_files_beside_retry_and_sends_the_choice(tmp_path):
+    task = failed_task()
+    tid = task["task"]["id"]
+    task["task"].update(go_on={"files": 2}, note="It stopped. You can start it again from the beginning, or have it go on.")
+    body = r"""
+import { mount } from "@JS@/app/mount/detail.js";
+const frame = createDesktopFrame({ backdrop });
+const at = `#/p/${PID}/task/""" + str(tid) + r"""`;
+const m = mount(context(at, { frame }));
+m.update(context(at, { frame }));
+await settle();
+m.update(context(at, { frame }));
+const el = frame.overlay.children[0];
+const names = el.querySelectorAll(".wb-blk-tk-actions .wb-blk-tk-retry").map((b) => b.textContent);
+el.querySelector(".wb-blk-tk-go-on")?.click();
+el.querySelector(".wb-blk-tk-retry").click();   // the first is being sent: nothing more goes out
+await settle();
+console.log(JSON.stringify({ names, writes: writes(), why: el.querySelectorAll(".wb-blk-tk-chosen").map((n) => n.textContent),
+  note: el.querySelector(".wb-blk-tk-body .wb-blk-note-text") ? el.querySelector(".wb-blk-tk-body .wb-blk-note-text").textContent : null }));
+"""
+    sent = node(tmp_path, prelude(task=task) + body)
+    assert sent["names"] == ["Retry", "Go on from the unfinished files"], "from zero stays the first choice"
+    assert sent["writes"] == [["retry", PID, tid, {"body": {"go_on": True}}]] and sent["why"] == [task["task"]["note"]]
+    refused = node(tmp_path, prelude(task=task, failing={"retry": [409, "refused", "Files this task was working on were changed in your project."]}) + body)
+    assert refused["note"] == "Files this task was working on were changed in your project."
+    del task["task"]["go_on"]
+    plain = node(tmp_path, prelude(task=task) + body)
+    assert plain["names"] == ["Retry"] and plain["why"] == [], "a task that left no files has Retry alone, as before"
+
+
+@needs_node
 def test_retry_withheld_by_the_pages_permissions_draws_the_line_and_sends_nothing(tmp_path):
     task = failed_task()
     tid = task["task"]["id"]

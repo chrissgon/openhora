@@ -51,6 +51,7 @@ import daily_limit
 import dispatcher
 import documents
 import earlier_answers  # noqa: E402
+import go_on
 import hidden_text  # noqa: E402  (a path as a person reads it)
 import imported
 import lab
@@ -168,7 +169,7 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
         parts += ["", UNSEEN_PARAGRAPH.format(n=unseen)]
     held = start or {}
     if held.get("blocked"):
-        parts += ["", RESUMED_LINE, *_listed([hidden_text.shown_path(f["path"]) for f in held.get("files") or []]
+        parts += ["", go_on.UNFINISHED_LINE if held.get("unfinished") else RESUMED_LINE, *_listed([hidden_text.shown_path(f["path"]) for f in held.get("files") or []]
                                              + [f"removed: {hidden_text.shown_path(rel)}" for rel in held.get("removed") or []])]
     refused = [r for r in (tried or {}).get("refused") or [] if (tried or {}).get("blocked")]
     if refused:
@@ -305,18 +306,17 @@ def task_limits(task: dict, budget, ceiling=None, per_run=None) -> dict:
 
 
 def limit_reached(limits: dict, result: dict):
-    """The sentence of the limit a task's failed run reached, or None: the failure then keeps its reason (the last attempt's, ending in
-    lab.NOT_ALLOWED or lab.NOT_KNOWN when no start was left). First the dollars (result["money_stop"]), whatever ended the run after them; then the
-    task's own cost limit, when no new start was allowed (result["cost_stop"]) or the attempts reported as much (lab.reported_usage), and its time
-    limit; last the count of tokens. The sentences are phrases, stored in English (refusal_note.cost_stopped, limit_stopped)."""
+    """The sentence of the limit a task's failed run reached, stored in English (refusal_note), or None: the failure then keeps its reason (the last
+    attempt's, ending in lab.NOT_ALLOWED or lab.NOT_KNOWN when no start was left). First the dollars (result["money_stop"]), whatever ended the run after them; then the task's
+    own cost limit, when no new start was allowed (result["cost_stop"]) or the attempts reported as much, and the time limit; last the count of tokens."""
     stop, own, money, tokens = result.get("cost_stop"), limits["cost_named"], result.get("money_stop"), bool(result.get("budget_stop"))
     if money is not None:      # what is left of the agent's day is not "the most one task may use": it has a sentence of its own
         return refusal_note.cost_stopped("TASK_COST_STOPPED", own, max(money, own)) if own is not None else refusal_note.day_stopped() if limits["day"] else refusal_note.limit_stopped(result, limits["max_cost"])
     if stop and own is not None:
         key = "TASK_COST_UNKNOWN" if stop["spent"] is None else "TASK_COST_PAUSED" if stop["paused"] else "TASK_COST_STOPPED"
         return refusal_note.cost_stopped(key, stop["limit"], stop["spent"])
-    if (result.get("failure") or {}).get("kind") == "timeout" and limits["timeout_named"] is not None and not tokens:
-        return f"the task's time limit was reached: timeout_seconds {limits['timeout_named']}"
+    if (result.get("failure") or {}).get("kind") == "timeout" and not tokens and not (stop and limits["timeout_named"] is None):
+        return refusal_note.time_stopped()
     spent = (result.get("reported") or {}).get("cost_usd")
     if own is not None and isinstance(spent, (int, float)) and not isinstance(spent, bool) and spent >= own:
         return refusal_note.cost_stopped("TASK_COST_STOPPED", own, spent)

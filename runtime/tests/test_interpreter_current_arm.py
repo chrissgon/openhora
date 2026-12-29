@@ -316,7 +316,7 @@ def install(w, monkeypatch):
     monkeypatch.setattr(ops_natural, "run", run)
     real_state = ops_say.state_reply
 
-    def state_reply(project, cfg=None, channel=None):
+    def state_reply(project, cfg=None, channel=None, sender=None):
         rec.add("read", op="status", slots={})          # a question about the state is answered by code from `status` and `progress`
         return real_state(project, cfg=cfg, channel=channel)
     monkeypatch.setattr(ops_say, "state_reply", state_reply)

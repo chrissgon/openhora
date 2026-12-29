@@ -182,7 +182,7 @@ def router_question(project, ctx, said, channel, sender, extras, state):
 
 def state_question(project, ctx, said, channel, sender, extras, state):
     if state.asked is None and ops_say.state_question(said):
-        return _plain(ops_say.state_reply(project, cfg=ctx["cfg"], channel=channel))
+        return _plain(ops_say.state_reply(project, cfg=ctx["cfg"], channel=channel, sender=sender))
     return None
 
 

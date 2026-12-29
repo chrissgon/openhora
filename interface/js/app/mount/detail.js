@@ -2,7 +2,7 @@
 // The mount of SCREEN-8, the detail of a request or a task (`#/p/<id>/request/<n>`, `#/p/<id>/task/<n>`), in the base's frame (its drawer on a
 // computer, its sheet at half on a phone; D-2). It holds the reads the detail needs through the read cache (`reads.use`): the task read for a task, the
 // project's `status` for a task's held record and for a request with its steps, and `agents` for the steps' rooms and states; builds the screen's model
-// with `models/detail.js`; and wires the handlers. The one write it sends is Retry, `retry` (activity REQ-50), with no body, only on a failed or
+// with `models/detail.js`; and wires the handlers. The one write it sends is Retry, `retry` (activity REQ-50), with no body (or `go_on`, the second choice of a stopped task), only on a failed or
 // blocked task and only while the page's permissions allow `retry`; its refusal is drawn under the button (REQ-62). A step's link opens that task's
 // detail; "Decisions of this request" opens the project's inbox and "Messages between agents" the audit screen filtered on the request. Close, Escape
 // and the sheet put down close the detail to its parent route.
@@ -174,8 +174,8 @@ export function mount(first) {
     openedAt = hash;
   }
 
-  /** Send Retry for the route's task: only a task the page may retry, once at a time. @param {string} id */
-  async function onRetry(id) {
+  /** Send Retry for the route's task: only a task the page may retry, once at a time. `goOn`: from its unfinished files. @param {string} id @param {boolean} [goOn] */
+  async function onRetry(id, goOn = false) {
     const project = ctx.route.project;
     const task = ctx.route.task;
     if (!alive || !project || task === null || String(task) !== String(id) || !ctx.can("retry")) return;
@@ -185,7 +185,7 @@ export function mount(first) {
     retries.set(key, { status: "sending" });
     draw();
     try {
-      const out = /** @type {unknown} */ (await ctx.api.retry(project, task));
+      const out = /** @type {unknown} */ (await (goOn ? ctx.api.retry(project, task, { body: { go_on: true } }) : ctx.api.retry(project, task)));
       if (out && typeof out === "object" && typeof (/** @type {{ job?: unknown }} */ (out)).job === "string") {
         await ctx.reads.follow(/** @type {import("../reads.js").Job} */ (out));
       }
@@ -212,7 +212,7 @@ export function mount(first) {
       frame: ctx.frame, agentLook: ctx.agentLook,
       handlers: {
         detail: {
-          onClose, onBack, onRetry: (id) => { onRetry(id); }, onCopy: (command) => { copyText(command); },
+          onClose, onBack, onRetry: (id) => { onRetry(id); }, onGoOn: (id) => { onRetry(id, true); }, onCopy: (command) => { copyText(command); },
           stepHref: (taskId) => taskHash(project, Number(taskId)), decisionsHref: inboxHash(project),
           messagesHref: request === null ? auditHash(project, {}) : auditHash(project, { chain: `request:${request}` }),
         },

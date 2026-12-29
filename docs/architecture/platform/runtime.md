@@ -113,6 +113,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/files_document.py` | The document of a write to the person's own Drive or OneDrive, and nothing that writes (package W4a): what the step kind `file-write` builds and the effect kind `files` approves. |
 | `runtime/flow_check.py` | The flow check: what a flow may not hold, decided by code when it is created or changed (decisions D27 and D31, P6a). |
 | `runtime/flow_files.py` | Flow files: one data file per flow, with its tasks and their dependencies written out. |
+| `runtime/go_on.py` | A task that a limit stopped, and the person who has it go on from its unfinished files (#1590; TASK-GO-ON). |
 | `runtime/greeting.py` | A greeting, or a plain request for help, gets a greeting back and a short summary of what the assistant can do for THIS sender (slice S5). |
 | `runtime/handover_record.py` | The records of a week published by hand (package PB29): one hand-over per post, and the ledger of the posts published by hand. |
 | `runtime/held_documents.py` | The documents that wait for the person's yes (issue #1486). |
@@ -814,7 +815,7 @@ The limit's text and the stage that built it come from the contract's table; the
 | `plan-level` | `--id` `--sha256` `[--level]` `[--delivery]` `[--form]` `[--model]` `[--review]` | `plan_level` |
 | `posts-by-hand` | `[--handover]` | `posts_by_hand` |
 | `posted` | `--handover` `--address` | `posted` |
-| `retry` | `--task` `[--by-hand]` | `retry` |
+| `retry` | `--task` `[--by-hand]` `[--go-on]` | `retry` |
 | `go-ahead` | `--task` `[--drop-after]` | `go_ahead` |
 | `cancel` | `--request` | `cancel` |
 | `stop-task` | `--task` | `stop_task` |

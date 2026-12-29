@@ -57,6 +57,7 @@ import drop
 import earlier_answers  # noqa: E402  (what an earlier step of the request said)
 import hidden_text  # noqa: E402  (a path as a person reads it)
 import effects
+import go_on
 import held_documents
 import endings
 import imported
@@ -278,9 +279,9 @@ def _run_body(ctx: dict, started: dict) -> dict:
            "failure": None, "task_state": "failed", "pending_id": None, "returned": [], "kept": [], "left_out": [],
            "entered": None, "state": None, "routing": routing, "use": None}
 
-    def fail(kind: str, reason: str, attempts: int = 0, digest=None, redactions=None, reported=None) -> dict:
+    def fail(kind: str, reason: str, attempts: int = 0, digest=None, redactions=None, reported=None, offer: str = "") -> dict:
         done = core._stored(ctx, store.task_run_finish, run_id, status="failed", failure=kind, task_state="failed",
-                attempts=attempts, image_digest=digest, run_dir=dest, error=ops_runs._note(reason), task_note=ops_runs._note(reason),
+                attempts=attempts, image_digest=digest, run_dir=dest, error=ops_runs._note(reason), task_note=ops_runs._note(reason) + offer,
                 redactions=redactions, **ops_runs._reported_usage(reported, routing))
         out["failure"] = None if ops_cancel.cancelled_run(out, done) else {"kind": kind, "reason": ops_runs._note(reason)}   # a stopped run is cancelled whatever it found (R18)
         return out
@@ -338,8 +339,14 @@ def _run_body(ctx: dict, started: dict) -> dict:
         edited = [rel for rel in documents.imported_since(cfg, earlier[-1]["started_at"] if earlier else None)
                   if rel in entered_rels and skill_meta.matches(meta["inputs"], rel)]
         code, gate = None, known.get("gate")
+        try:
+            unfinished = go_on.asked(ctx, task, earlier)      # only when the person asked for it
+        except core.OpsError as e:
+            return fail("internal", str(e))
+        if unfinished is not None and (gate or not entered.get("tracked") or not ops_runs.code_task(meta)):
+            return fail("internal", phrases.en(go_on.UNREADABLE))
         if entered.get("tracked") and ops_runs.code_task(meta):
-            code = _code_state(ctx, task, resume=not gate, closed=_effect_kind(gate, meta["requires"]) is not None)
+            code = _code_state(ctx, task, resume=not gate, closed=_effect_kind(gate, meta["requires"]) is not None, unfinished=unfinished)
             if code.get("refused"):
                 return fail("internal", code["refused"])
             code["rules"], code["gate"] = rules, bool(gate)
@@ -434,14 +441,16 @@ def _run_body(ctx: dict, started: dict) -> dict:
     counts, timing = result["counts"], result["timing"]
     if result["status"] != "ok":
         failure = result["failure"]
-        def failed(reason):
-            return fail(failure["kind"], reason, counts["attempts"], result["image_digest"], ops_runs._count(counts.get("redactions")), result.get("reported"))
+        def failed(reason, offer=""):
+            return fail(failure["kind"], reason, counts["attempts"], result["image_digest"], ops_runs._count(counts.get("redactions")), result.get("reported"), offer)
+        offer = " " + phrases.en(refusal_note.GO_ON) if _keep_unfinished(ctx, task, run_id, dest, result, entered, code) else ""
         usual = ops_runs.limit_reached(limits, result) or _gone(routing, result) or failure["reason"]
         if money is None:
-            return failed(usual)
+            return failed(usual, offer)
         with core._claim_lock(cfg):      # no run of the request starts between the end of this one and the question to the person
             if not request_money.ran_out(ctx, task["parent_id"], run_id, money, capped, result):
-                return failed(usual)
+                return failed(usual, offer)
+            shutil.rmtree(os.path.join(dest, changeset.FOLDER), ignore_errors=True)      # a yes to more money starts the task from zero
             done = failed(phrases.en("REQUEST_MONEY_STOPPED"))
             if done["failure"] is not None:      # None: the person cancelled meanwhile
                 request_money.open_decision(ctx, task["parent_id"], [task["id"]])
@@ -574,6 +583,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             notes.append(["RUN_FILES_PROTECTED" if summary.get("can_go_without") else "RUN_FILES_PROTECTED_NOW", {}])
         if summary.get("set_aside") and ending != "gate":      # at the gate, _effect_or_review says it
             notes.append([refusal_note.SET_ASIDE, {}])
+        if summary.get("went_on") and ending != "question":
+            notes.append(["RUN_WENT_ON", {"count": str(summary["went_on"])}])
         if not gate and summary.get("left_out"):
             notes.append(["RUN_FILES_LEFT_OUT", {}])
         # never on a card whose text is asked or approved; a gate's decision says it in _effect_or_review
@@ -860,10 +871,7 @@ def _gate_payload(result: dict, dest: str, tmp_files, kind) -> dict:
 # --- the code of a run: git in the project, the change set, the dependency sets ------------------------------------------------
 
 
-def _git(project: str, *args) -> "subprocess.CompletedProcess":
-    """git in the project (the person's own repository, run by the host); never in a copy a run touched."""
-    return subprocess.run(["git", "-C", project, *args], capture_output=True, text=True, errors="surrogateescape", timeout=120,
-                          check=False)      # a name that is not UTF-8 stays itself
+_git, _stopped_by, _project_bytes, _request_run_dirs = go_on.git, go_on.stopped_by, go_on.project_bytes, go_on.request_run_dirs      # they are where the choice of the person needs them too
 
 
 def _head(project: str):
@@ -873,15 +881,6 @@ def _head(project: str):
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout.strip() if done.returncode == 0 else None
-
-
-def _request_run_dirs(ctx: dict, request_id: int) -> list:
-    """The run folders of the completed runs of a request's tasks, newest first."""
-    runs = []
-    for t in core._stored(ctx, ctx["store"].tasks_list, request_id):
-        if t["parent_id"] is not None:
-            runs += [r for r in core._stored(ctx, ctx["store"].task_runs_list, t["id"]) if r["status"] == "ok" and r["run_dir"]]
-    return [r["run_dir"] for r in sorted(runs, key=lambda r: r["id"], reverse=True)]
 
 
 RETURNED_FILE = held_documents.RETURNED_FILE
@@ -995,7 +994,15 @@ def _named(paths: list) -> str:
     return ", ".join(shown) + (f" and {len(paths) - NAMED_MAX} more" if len(paths) > NAMED_MAX else "")
 
 
-def _code_state(ctx: dict, task: dict, resume: bool = False, closed: bool = False) -> dict:
+def _keep_unfinished(ctx: dict, task: dict, run_id: int, dest: str, result: dict, entered: dict, code) -> bool:
+    """Whether what a start that a limit stopped had made was stored, for the person to have the task go on from it (runtime/go_on.py). Not for a
+    review, whose half would lead the next one, nor for a task with a gate, which leaves no work of its own."""
+    if code is None or code["gate"] or task["skill"] == autonomy.REVIEW_SKILL or not go_on.at_a_limit(result) or not go_on.bring_back(dest):
+        return False
+    return bool(_changeset_of(ctx, task, run_id, dest, result, entered, code, (), unfinished=True)["summary"].get("file"))
+
+
+def _code_state(ctx: dict, task: dict, resume: bool = False, closed: bool = False, unfinished=None) -> dict:
     """What a run whose copy holds versioned files starts from: {"project_commit", "current"}, or {"refused": why}. A change set is made against one commit of the project (choice K4): the run is refused while the
     project's tracked files have uncommitted changes, and when the request's current change set no longer fits the
     project (_stopped_by). Two files are left out of that check: the state file, which never travels in a change set
@@ -1019,8 +1026,9 @@ def _code_state(ctx: dict, task: dict, resume: bool = False, closed: bool = Fals
         start = changeset.kept(dirs, task["id"]) if resume else None
         if start is not None and _stopped_by(project, start, commit):      # against its own commit: the person's text wins
             start = None
-        current = start or changeset.current(dirs)
-        tried = changeset.newest(dirs, task["id"]) if resume else None
+        beneath = changeset.current(dirs)      # the work of the request that is finished
+        current = unfinished or start or beneath      # unfinished: the person asked for it (runtime/go_on.py)
+        tried = unfinished or (changeset.newest(dirs, task["id"]) if resume else None)
         carried = (changeset.newest(dirs) or {}).get("left_out_earlier") or []
     except (OSError, subprocess.SubprocessError) as e:
         return {"refused": f"git could not be run in the project: {type(e).__name__}"}
@@ -1044,34 +1052,7 @@ def _code_state(ctx: dict, task: dict, resume: bool = False, closed: bool = Fals
         if stopped:
             return {"refused": f"the request's change set was made against the commit {current.get('project_commit')} and the "
                                f"project is at {commit}{stopped}: cancel the request, or put the project back on that commit"}
-    return {"project_commit": commit, "current": current, **({"tried": tried} if tried else {}), **({"carried": carried} if carried else {})}
-
-
-def _stopped_by(project: str, current: dict, commit: str):
-    """Why the change set cannot go on at the project's commit, as the end of a sentence, else None. It goes on when
-    its own commit is that one or an ancestor of it and no path changed between them touches a path of the set. When
-    one of those paths is a .gitignore, every path of the set is also still versioned (else an ignore rule added since
-    would drop a file without a word): only then, since a file the change itself stops ignoring is not versioned in
-    the project yet. The paths named are the set's own."""
-    base = current.get("project_commit")
-    paths = [f["path"] for f in current.get("files") or []] + list(current.get("removed") or [])
-    if base == commit:
-        return None
-    if _git(project, "--no-replace-objects", "merge-base", "--is-ancestor", str(base), commit).returncode != 0:
-        return ", which does not come from it"
-    done = subprocess.run(["git", "--no-replace-objects", "-C", project, "diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none",
-                           str(base), commit, "--"], capture_output=True, timeout=120, check=False)
-    if done.returncode != 0:
-        return ", and git cannot say what changed between them"
-    moved = [p for p in done.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
-    touched = sorted(p for p in paths if any(changeset.touches(p, other) for other in moved))
-    if touched:
-        return f", and these files of the change were changed since: {', '.join(touched)}"
-    if any(p.rsplit("/", 1)[-1].casefold() == ".gitignore" for p in moved):
-        lost = sorted(set(paths) - set(changeset.versioned_in(project, paths)))
-        if lost:
-            return f", and the project no longer versions these files of the change: {', '.join(lost)}"
-    return None
+    return {"project_commit": commit, "current": current, **({"beneath": beneath["sha256"]} if beneath else {}), **({"tried": tried} if tried else {}), **({"carried": carried} if carried else {})}
 
 
 def _reader(cfg: dict, current):
@@ -1107,7 +1088,7 @@ def _left_out(absent: dict, made: dict, start, base=()) -> list:
     return [{"path": path, **item} for path, item in sorted(absent.items()) if path not in done]
 
 
-def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, entered: dict, code: dict, bound) -> dict:
+def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, entered: dict, code: dict, bound, unfinished: bool = False) -> dict:
     """The change set a completed run left, stored in its run folder when it differs from the one it started from:
     {"summary" (for the pending decision's payload), "text" (for its body), "versioned" (the paths that never come
     back as loose files)}. When the difference cannot be taken or stored, the summary holds only "error", nothing is
@@ -1132,7 +1113,12 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
                 words = changeset.missing(left, made, made, entered["base"])
                 made["left_if_without"] = [{"path": path, **item} for path, item in sorted(words.items())]
         tried_blocked = bool((code.get("tried") or current or {}).get("blocked"))      # a newer set must take its place
-        if made["refused"] or tried_blocked or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
+        begun = go_on.went_on(current, task["id"])
+        if unfinished:      # blocked: no card, no other task and no delivery takes it; a start that added nothing leaves the set before it in its place
+            made.update(blocked=True, kept=False, can_go_without=False, unfinished=True, **({"beneath": code["beneath"]} if code.get("beneath") else {}))
+        changed = made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET)
+        if changed and (made["files"] or made["removed"]) if unfinished else changed or made["refused"] or tried_blocked:
+            made.update({"went_on": begun} if begun else {})
             made.update({"left_out_earlier": left} if left else {})
             made.update(request=task["parent_id"], task=task["id"], run=run_id, project_commit=code["project_commit"],
                         started_from={rel: entered["base"].get(rel) for rel in [f["path"] for f in made["files"]] + list(made["removed"])})
@@ -1144,7 +1130,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
     summary = {"file": file, "sha256": made["sha256"], "project_commit": code["project_commit"] if file else (current or {}).get("project_commit"), "files": len(made["files"]), "removed": len(made["removed"]),
                "blocked": made["blocked"], "kept": made.get("kept", False), **({"can_go_without": True} if made.get("can_go_without") and not code["gate"] else {}), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
-               **({"left_out": _shown(left)} if left else {}), **({"set_aside": [hidden_text.shown_path(p) for p in aside]} if aside else {})}
+               **({"left_out": _shown(left)} if left else {}), **({"went_on": begun} if begun else {}), **({"set_aside": [hidden_text.shown_path(p) for p in aside]} if aside else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
              + (", blocked" if made["blocked"] else "") + (f", sha256 {made['sha256']}" if file else ", unchanged")]
     lines += [f"- {item['change']}: {hidden_text.line_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
@@ -1158,16 +1144,6 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         listed.append(operations.SEE_CHANGES)      # in the list: a card that is cut keeps it
     return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"],
             "held": made["held"], "files": made["files"], "removed": made["removed"]}
-
-
-def _project_bytes(project: str, rel: str):
-    """The bytes of a project's file at rel, or None when it is not a regular file inside the project."""
-    path = os.path.join(project, *rel.split("/"))
-    real = os.path.realpath(path)
-    if os.path.islink(path) or not os.path.isfile(path) or not real.startswith(os.path.realpath(project) + os.sep):
-        return None
-    with open(path, "rb") as f:
-        return f.read()
 
 
 def _dependencies(cfg: dict, entered: dict, read=None) -> list:

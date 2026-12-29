@@ -603,6 +603,11 @@ FS_TOO_BIG: I found Ana Lima (ana@mail.example), but it is too big to send here.
 FS_WITHHELD: I found Ana Lima (ana@mail.example), but I will not send it here: the file seems to hold a password or a key.
 FT_SEVERAL_PICK: I found 3 files that fit. Which one goes to the trash? Say its number, for example "the 2".
 FWD_NOT_A_REQUEST: I don't act on forwarded messages. To ask for something, write it in your own words.
+GO_ON_LABEL: Go on from the unfinished files
+GO_ON_NOT_READABLE: The unfinished files of this task can no longer be read. Start it again from the beginning.
+GO_ON_OFFER: You can start it again from the beginning, or have it go on from these unfinished files. It then checks them first. Either way it can use the whole limit again.
+GO_ON_OTHER_WORK: Another part of this request was finished after this task was stopped. So that this work is not lost, start this task again from the beginning.
+GO_ON_PROJECT_CHANGED: Files this task was working on were changed in your project, so it cannot go on from where it was. Start it again from the beginning.
 GREET_APPROVE: - approve a card by replying "approve" or "yes", or refuse it by replying "no"
 GREET_ASK_WORK: - send me a request in a sentence and I will pass it to the planning agent
 GREET_CALENDAR: - create, change or cancel events on your calendar, after you approve
@@ -1356,6 +1361,7 @@ RUN_IMAGE_SMALL_TEXT: Some text on these images is too small to read on a phone.
 RUN_PROJECT_MOVED: The project changed after this work began. None of the files of this work were touched, but check that it still fits.
 RUN_UNEXPECTED: This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: <error>
 RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the platform's page to see what helps to find the cause.
+RUN_WENT_ON: This task had stopped in the middle and went on from its unfinished files (3). Read the result with extra care.
 RUN_WORK_NOT_READ: It was not possible to read everything this work changed, so nothing was put in the project. Answer here to have it done again, or cancel the request.
 RV_ALREADY: The e-mail already says that.
 RV_DECIDED: That card was already decided before I could change it, so nothing was changed.
@@ -1413,6 +1419,7 @@ TASK_LIMIT_TOKENS: This task stopped because it reached the most that one task m
 TASK_LIMIT_TOKENS_FILES: This task stopped because it reached the most that one task may use. It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: 3. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
 TASK_LIMIT_USD: This task stopped because it reached the most that one task may use (<limit> USD). It did not finish, and nothing entered your project. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
 TASK_LIMIT_USD_FILES: This task stopped because it reached the most that one task may use (<limit> USD). It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: 3. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
+TASK_TIME_STOPPED: This task stopped because it reached the most time it may take. It did not finish, and nothing entered your project.
 TEAM_STARTED: This plan fits the limit you approved, so the work has already started. This request can use up to <usd> dollars. To stop everything: /cancel move the review
 TEAM_WAITS: This plan is outside your limit: it is the only free slot. Nothing has started. It waits for your approval.
 TEAM_WHY_AGENT: the agent planner is not in the limit
