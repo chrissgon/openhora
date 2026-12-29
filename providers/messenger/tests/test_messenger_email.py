@@ -832,6 +832,18 @@ def updates(pipe):
     return [x["update"] for x in pipe.lines if x.get("event") == "update"]
 
 
+def wait_for(done, seconds=10.0):
+    """Wait until `done()` or the deadline: a busy runner needs more time than a quiet one. It asserts nothing; the caller does."""
+    deadline = time.monotonic() + seconds
+    while not done() and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
+def tries(world, uid):
+    """How many times the listener says it tried that message and was refused: 0 when it holds none."""
+    return json.loads((world["state"] / "cursor.json").read_text()).get("retry", {}).get(uid, {}).get("n", 0)
+
+
 def test_listen_says_ready_then_serves_only_what_arrives_after_the_start(world, capfd):
     world["imap"].add(raw(text="/approve 1"))        # already in the mailbox: from now on, never the whole mailbox
     pipe = Pipe(world)
@@ -936,8 +948,8 @@ def test_a_send_request_sends_the_card_and_a_reply_that_names_it_comes_back_as_r
     assert world["smtp"].messages[0]["to"] == [OWNER]
     world["imap"].add(raw(text="/approve 12", in_reply_to=answer["message_id"]))
     world["imap"].add(raw(text="/approve 12", in_reply_to="<forged-guess@office.example>"))
-    pipe.wait(lambda x: x.get("event") == "update")
-    settle(pipe)
+    wait_for(lambda: len(updates(pipe)) >= 2)
+    settle(pipe)        # and no third one
     assert [u["reply_to"] for u in updates(pipe)] == [answer["message_id"], None]
     assert pipe.end() == 0
 
@@ -1075,7 +1087,8 @@ def test_a_fetch_the_server_refuses_is_tried_again_at_each_poll_while_the_next_m
     pipe.wait(lambda x: x.get("event") == "ready")
     world["imap"].fail_fetch = True
     world["imap"].add(raw(text="/approve 12"))
-    time.sleep(0.5)
+    wait_for(lambda: tries(world, "1") >= 1)
+    settle(pipe, 0.5)       # the time in which a listener that gives up on the first refusal would show it
     assert pipe.code is None and updates(pipe) == []      # no exit: the connection is alive, so the failure is the message's
     saved = json.loads((world["state"] / "cursor.json").read_text())
     assert saved["last_uid"] == 1 and saved["retry"]["1"]["n"] >= 1
@@ -1108,7 +1121,8 @@ def test_a_message_the_server_refuses_for_three_tries_over_an_hour_is_skipped_wi
     pipe.wait(lambda x: x.get("event") == "ready")
     world["imap"].fail_fetch = True
     world["imap"].add(raw(text="poison"))
-    time.sleep(0.6)
+    wait_for(lambda: tries(world, "1") >= 3 or pipe.events("error"))
+    settle(pipe)        # the time in which a listener that gives up by the count alone would do it
     assert json.loads((world["state"] / "cursor.json").read_text())["retry"]["1"]["n"] >= 3      # three tries, but not over an hour
     assert pipe.events("error") == [] and pipe.code is None
     clock[0] += provider.RETRY_SPAN + 1
