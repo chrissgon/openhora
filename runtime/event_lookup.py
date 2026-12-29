@@ -106,6 +106,7 @@ LIST_MAX = 8                    # events listed when several fit
 TITLE_MIN = 3                   # letters a title needs before its words can name an event
 HEADING = re.compile(r"## ([0-9]{4}-[0-9]{2}-[0-9]{2}) \([A-Za-z]+\)")
 SLASH = re.compile(r"(?<![0-9/])([0-9]{1,2})/([0-9]{1,2})(?:/([0-9]{2,4}))?(?![0-9/])")
+YEAR_AFTER = re.compile(r"[^a-z0-9]*(?:[a-z]{1,3}(?![a-z0-9])[^a-z0-9]*)?((?:19|20)[0-9]{2})(?![a-z0-9/:])")          # `_year_beside`
 EVENT_LINE = re.compile(r"([0-9]{1,4})\. (.+)")
 DAY_HITS = ("date", "slash")    # the hits of the time engine that name a day (a clock alone names none)
 ENGLISH_WEEKDAY = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")      # the shape phrases.localize_dates turns into the language's word on a phone
@@ -710,6 +711,62 @@ def _day_named(text: str, now):
             if got:
                 return "day", got
     return "unread", None
+
+
+def _nearest(found: list, today: datetime.date, past: bool):
+    """The last of these dates up to today (`past`) or the first from today on, else None."""
+    kept = [d for d in found if (d <= today if past else d >= today)]
+    return (max(kept) if past else min(kept)) if kept else None
+
+
+def _dates_of(year, month, day, today: datetime.date) -> list:
+    """The dates that a written day can be: with a year, that one; with a month, one in each of three years; with neither, one in each month of two years. A day no calendar has is left out."""
+    if year is not None:
+        tried = [(year, month)]
+    elif month is not None:
+        tried = [(today.year + n, month) for n in (-1, 0, 1)]
+    else:
+        tried = [((today.year * 12 + today.month - 1 + n) // 12, (today.month - 1 + n) % 12 + 1) for n in range(-12, 13)]
+    out = []
+    for y, m in tried:
+        try:
+            out.append(datetime.date(y, m, day))
+        except ValueError:
+            continue
+    return out
+
+
+def _year_beside(text: str) -> set:
+    """The four-digit years written right after a date of `text`, past signs and at most one word of up to three letters: the time engine reads no year beside a month's name, or apart from a
+    date with slashes. Digits and lengths only, no word of a language: a year further off is another thing's (a subject)."""
+    found = nt.find(text)
+    ends = [m.end() for m in SLASH.finditer(found["norm"])] + [h["e"] for h in found["hits"] if h["kind"] == "date" and (h.get("spec") or {}).get("k") in WRITTEN_DATES]
+    return {int(m.group(1)) for m in (YEAR_AFTER.match(found["norm"], end) for end in ends) if m}
+
+
+def list_day(text: str, now, past: bool):
+    """`_day_named` for the day of a list or of a message (issue 1382), with a date read whole. `past` (e-mails, which have already come): a date with no year is the last such day, today included, and
+    a weekday alone is ("weekday", 0-6); without it (the calendar) a date is the coming one, as before. A weekday beside one date must be that date's own, else ("unread", None): code never picks
+    between the two. Two dates that are read in one text are unread for e-mails, and so is a year beside the date (`_year_beside`) that is not the year of the date it gives. A line that says "next" and every other text are as `_day_named` reads them."""
+    got = _day_named(text, now)
+    hits = [h.get("spec") or {} for h in nt.find(text)["hits"] if h["kind"] == "date"]
+    if nt.doubt(text) or any(spec.get("next") for spec in hits) or any(spec.get("k") not in ("wd", *WRITTEN_DATES) for spec in hits):
+        return got
+    weekdays = [spec["i"] for spec in hits if spec["k"] == "wd"]
+    dates = [(int(m.group(3)) + (2000 if len(m.group(3)) == 2 else 0) if m.group(3) else None, int(m.group(2)), int(m.group(1))) for m in SLASH.finditer(text)]
+    dates += [(spec.get("y"), spec.get("m"), spec["d"]) for spec in hits if spec["k"] != "wd"]
+    if (past and len(dates) > 1) or any(year is not None and year < 1000 for year, _, _ in dates):      # two dates, or a year of three digits
+        return "unread", None
+    if past and not dates and len(weekdays) == 1:
+        return "weekday", weekdays[0]
+    if len(dates) != 1 or len(weekdays) > 1 or not (past or weekdays):
+        return got
+    year, month, day = dates[0]
+    found = _dates_of(year, month, day, now.date())
+    value = (found[0] if found else None) if year is not None else _nearest(found, now.date(), past)
+    if value is None or (weekdays and value.weekday() != weekdays[0]) or (past and _year_beside(text) - {value.year}):
+        return "unread", None
+    return "day", value
 
 
 def _cut(text: str, span):

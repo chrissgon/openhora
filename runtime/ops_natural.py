@@ -290,7 +290,7 @@ def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, send
         args = {key: value for key, value in args.items() if key not in ops_items.SPAN_PARAMS.values()}
         service = importlib.import_module("ops_mail_read")._service_of(said, spans["service"]) if spans.get("service") else None      # P5b: the account the word of the slot `service` names, read as `mail-read` reads it
         spans = ops_items.service_spans(spans, service)
-        said_no = ops_items.unreadable_filter(spans, _clock())      # a day or a state the person stated and code cannot read is a sentence: never a list that looks filtered
+        said_no = ops_items.unreadable_filter(spans, _clock(), ops_items.looks_back(said, extras.get("plan_previous"), spans, "calendar" if agenda_line else None))      # a day or a state the person stated and code cannot read is a sentence: never a list that looks filtered
         if said_no:
             return phrases.text(said_no, cfg)
         spans = ops_items.without_named_account(ctx, spans, said)      # mail-list-account: a target that is only the plain name of the account the line names is that account, not a word filter

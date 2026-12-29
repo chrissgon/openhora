@@ -16,6 +16,7 @@ import standin_tree as st
 ops_items = st.load("ops_items")
 plan_confirm = st.load("plan_confirm")
 ops_natural = st.load("ops_natural")
+ops_interpret = st.load("ops_interpret")
 
 ZONE = datetime.timezone(datetime.timedelta(hours=-3))
 PT = {"language": "pt-BR"}
@@ -60,10 +61,57 @@ def test_a_weekday_the_engine_does_not_read_stays_as_it_was(line, span):
     assert ops_items.unreadable_filter({"day": span}, at("2026-10-19")) == "NW_ITEMS_MATCH_DAY"
 
 
-def test_a_day_that_is_no_weekday_is_as_it_was():
+def test_a_day_of_the_month_is_the_last_one_and_other_days_are_as_they_were():
     assert days_of("os emails de amanhã", "2026-10-19") == ("2026-10-20", "2026-10-20")      # validate: allow english-only -- the Portuguese line under test
-    assert days_of("os emails do dia 25", "2026-10-19") == ("2026-10-25", "2026-10-25")      # validate: allow english-only -- the Portuguese line under test
+    assert days_of("os emails do dia 25", "2026-10-19") == ("2026-09-25", "2026-09-25")      # validate: allow english-only -- the Portuguese line under test
     assert days_of("os emails desta semana", "2026-10-19") == ("2026-10-19", "2026-10-25")      # validate: allow english-only -- the Portuguese line under test
+
+
+MONDAY = "2026-12-28"
+
+
+@pytest.mark.parametrize("today, span, day", [
+    (MONDAY, "09/10", "2026-10-09"), (MONDAY, "28/12", "2026-12-28"), (MONDAY, "31/12", "2025-12-31"), ("2027-01-04", "31/12", "2026-12-31"),
+    (MONDAY, "dia 12", "2026-12-12"), (MONDAY, "dia 30", "2026-11-30"), (MONDAY, "12 de outubro", "2026-10-12"),      # validate: allow english-only -- the Portuguese spans
+    (MONDAY, "sexta 09/10", "2026-10-09"), (MONDAY, "sexta 09/10/2026", "2026-10-09"), (MONDAY, "09/10/2027", "2027-10-09"),      # validate: allow english-only -- the Portuguese spans
+    (MONDAY, "29/02", None), (MONDAY, "quinta 09/10", None), (MONDAY, "de 09/10 a 12/10", None), (MONDAY, "9/10/026", None),      # validate: allow english-only -- the Portuguese spans
+])
+def test_a_written_date_of_a_list_of_e_mails(today, span, day):
+    assert days_of(f"os emails de {span}", today, {"day": span}) == (day, day)      # validate: allow english-only -- the Portuguese line
+    assert ops_items.unreadable_filter({"day": span}, at(today), True) == (None if day else "NW_ITEMS_MATCH_DAY")
+
+
+@pytest.mark.parametrize("span, day", [
+    ("12 de outubro de 2025", None), ("October 12, 2025", None), ("09/10 de 2025", None), ("12 de outubro de 2027", None),      # validate: allow english-only -- the Portuguese spans
+    ("12 de outubro de 2026", "2026-10-12"), ("October 12, 2026", "2026-10-12"), ("09/10 de 2026", "2026-10-09"),      # validate: allow english-only -- the Portuguese spans
+])
+def test_a_year_beside_the_date_that_is_not_its_year_is_asked(span, day):
+    assert days_of(f"os emails de {span}", MONDAY, {"day": span}) == (day, day)      # validate: allow english-only -- the Portuguese line
+    assert ops_items.unreadable_filter({"day": span}, at(MONDAY), True) == (None if day else "NW_ITEMS_MATCH_DAY")
+    got = ops_interpret._day_read(span, at(MONDAY))
+    assert (got["kind"], got["value"]) == (("day", day) if day else ("unread", None))
+
+
+@pytest.mark.parametrize("spans", [{"day": "12 de outubro", "target": "orçamento 2025"}, {"target": "orçamento 2025"}, {}])      # validate: allow english-only -- the Portuguese spans
+def test_a_year_of_a_subject_does_not_move_the_day(spans):
+    line = "os emails de 12 de outubro sobre o orçamento 2025"      # validate: allow english-only -- the Portuguese line
+    assert days_of(line, MONDAY, spans) == ("2026-10-12", "2026-10-12")
+
+
+def test_the_calendar_does_not_read_a_year_beside_the_date():
+    assert days_of("minha agenda de 12 de outubro de 2025", MONDAY, {"day": "12 de outubro de 2025"}, default_kind="calendar") == ("2027-10-12", "2027-10-12")      # validate: allow english-only -- the Portuguese line
+
+
+@pytest.mark.parametrize("span, day", [("09/10", "2027-10-09"), ("dia 12", "2027-01-12"), ("quinta 31/12", "2026-12-31"), ("sexta 09/10", None), ("sexta", "2027-01-01")])      # validate: allow english-only -- the Portuguese spans
+def test_a_written_date_of_the_calendar_is_the_coming_one(span, day):
+    assert days_of(f"minha agenda de {span}", MONDAY, {"day": span}, default_kind="calendar") == (day, day)      # validate: allow english-only -- the Portuguese line
+    assert ops_items.unreadable_filter({"day": span}, at(MONDAY)) == (None if day else "NW_ITEMS_MATCH_DAY")
+
+
+@pytest.mark.parametrize("span, read", [("sexta", ("weekday", 4)), ("friday", ("weekday", 4)), ("09/10", ("day", "2026-10-09")), ("sexta 25/12", ("day", "2026-12-25")), ("quinta 25/12", ("unread", None))])      # validate: allow english-only -- the Portuguese spans
+def test_the_day_of_one_message_is_read_the_same_way(span, read):
+    got = ops_interpret._day_read(span, at(MONDAY))
+    assert (got["kind"], got["value"]) == read
 
 
 def test_the_calendar_keeps_the_coming_weekday():
