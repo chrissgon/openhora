@@ -213,7 +213,7 @@ def test_the_mcp_mode_may_not_answer_it(money, act):
     configure(money, channels={"mcp": ["read", "approve-acceptances", "reject-cancel"]})      # even granted
     rid, _tasks, _out = stopped_by_money(money)
     item = decisions(money, rid)[0]
-    with pytest.raises(ops.OpsError, match="MCP"):
+    with pytest.raises(ops.OpsError, match=f"/{act} is done in the terminal or on the page"):
         getattr(ops, act)(money["path"], item["id"], channel="mcp")
     assert decisions(money, rid)[0]["status"] == "open"
 

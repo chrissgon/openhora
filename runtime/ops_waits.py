@@ -348,7 +348,7 @@ def only_on_plans(item: dict, go_ahead, sha256=None, channel=None, policy=None, 
     what the person saw (an acceptance has none; the bridge binds it to the card, runtime/messaging.py). `sender` (POL-2) is the messaging sender who
     acted (operations.sender_key): the policy is asked for that sender's profile, never for the channel's alone."""
     if channel == "mcp" and (item.get("payload") or {}).get("what") == request_money.WHAT:
-        raise core.OpsError(MONEY_NOT_FROM_MCP, 1)
+        raise core.OpsError(MONEY_NOT_FROM_MCP.format(verb="approve"), 1)
     if go_ahead and item["kind"] != "plan":
         raise core.OpsError(f"pending decision {item['id']} is a {item['kind']}: go ahead is said on the tasks of a plan", 2)
     if item["kind"] == "plan" and channel not in operations.NETWORKED_PLAN_CHANNELS and networked_steps(item) \
@@ -409,7 +409,9 @@ def accept(ctx: dict, item: dict, actor=None) -> dict:
     return settled(ctx, done)
 
 
-MONEY_NOT_FROM_MCP = "the money of a request is decided by you, never from the MCP mode. Nothing was changed"
+# More money for a request is never a connected AI client's to give or refuse, whatever the project grants it: the refusal such a client already
+# reads for a command typed into `say` (runtime/ops_say.py).
+MONEY_NOT_FROM_MCP = "/{verb} is done in the terminal or on the page"
 
 
 def reject_acceptance(ctx: dict, item: dict, channel, actor, cancel) -> dict:
@@ -417,7 +419,7 @@ def reject_acceptance(ctx: dict, item: dict, channel, actor, cancel) -> dict:
     and cancels the request: what was written stays. cancel: ops_cancel.cancel_request, which imports this file."""
     money = (item.get("payload") or {}).get("what") == request_money.WHAT
     if money and channel == "mcp":
-        raise core.OpsError(MONEY_NOT_FROM_MCP, 1)
+        raise core.OpsError(MONEY_NOT_FROM_MCP.format(verb="reject"), 1)
     if money and item["status"] == "open":      # the cancel first: when it cannot be done now, the question stays open
         ended = cancel(ctx, item["task_id"])["cancelled"]
         return {"pending_id": item["id"], "task_id": item["task_id"], "cancelled": ended,

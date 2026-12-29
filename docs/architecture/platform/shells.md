@@ -272,6 +272,9 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `could not start, tried again shortly` | `RETRY_SOON` |
 | `start it by hand` | `BY_HAND` |
 | `the chosen model cannot be used here` | `NO_MODEL` |
+| `the money of this request ran out` | `MONEY_ENDED` |
+| `waits for another task of this request` | `MONEY_WAITS` |
+| `the cost of a task cannot be known` | `MONEY_UNKNOWN` |
 <!-- /generated -->
 
 ## Entry points
