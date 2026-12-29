@@ -3,9 +3,9 @@ name: design-brief
 description: >
   Use this skill first, before drawing, coding or generating any visual yourself, whenever someone
   asks to make, design or mock up a logo, an icon, a screen or page, a presentation, an animation or
-  a social card, even when you could write the SVG or HTML directly. It checks the foundations exist
-  and writes the brief a design tool runs. Not for tokens (design-system), flows (design-ux-flows)
-  or copy (mkt-messaging).
+  a social card, even when you could write the SVG or HTML directly. It offers looks when the
+  project has none and writes the brief a design tool runs. Not for tokens (design-system), flows
+  (design-ux-flows) or copy (mkt-messaging).
 license: MIT
 metadata:
   area: design
@@ -54,7 +54,7 @@ An open question sets Readiness `no, because OPEN-n`. What the platform or the f
 
 ## Stop rules
 
-Check these before creating or editing any file, and again before replying. They override the procedure. Each is a stop: nothing is written before the answer. A plain yes to a message that recommended one answer for each question accepts those answers; it supplies no missing fact. A name, a number or a text is never suggested: recommend the place that holds it (the store listing, the repository name, the brand file).
+Check these before creating or editing any file, and again before replying. They override the procedure. Each is a stop: nothing is written before the answer. A plain yes to a message that recommended one answer for each question accepts those answers; it supplies no missing fact. What you suggest is how it looks, never a fact: for a name, a number, a claim or a missing text, recommend the place that holds it (the store listing, the repository name, the brand file).
 
 1. **No look to start from.** If no document, no decision and no word of the user gives the colours or the style, and the user did not leave them to you, write no brief: offer two or three looks in one question, with the stop template below, each with its colours in hex, its typeface, its style and its idea, taken from what the user said of the project. In the same reply ask for whatever else has no source (for a logo, the exact name as it must be written). When the answer comes, record it in the state file's Decisions, `- <date>: <the look, with its values> (user)`, when that file exists, write the brief with it and do not ask again.
 2. **No flows for a screen.** If the artifact is a screen and `docs/design/flows.md` has no entry for it, write no brief: stop and tell the user that `design-ux-flows` writes it and to run it first.

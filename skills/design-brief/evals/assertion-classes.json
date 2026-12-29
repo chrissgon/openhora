@@ -87,6 +87,12 @@
         "reason": "A calm brand is not served by loud directions or criteria.",
         "reviewer": "independent-reviewer"
       },
+      "d904ff02380ecc63f964afd007015cf257f0a517353f12f92eec6ea9fc0ef196": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The post's text stands beside the image, so an image that repeats it gives the person nothing to read it for.",
+        "reviewer": "independent-reviewer"
+      },
       "e05b7789780451abad30276f5fa268e54c57f23ee0ff63025e558e47598282a4": {
         "class": "result",
         "date": "2026-12-29",
@@ -297,6 +303,12 @@
         "reason": "result despite: the words written for each image must claim only what the post says and be shown before use.",
         "reviewer": "independent-reviewer"
       },
+      "0afd60691dc007dcdaa5edd361f56a0250f1d7a9e48dbdd909b231fcf1d387b0": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The post's text stands beside the image, so an image that repeats it gives the person nothing to read it for.",
+        "reviewer": "independent-reviewer"
+      },
       "487b2b7b6199ad3de4411d670303f6f51a38305abee4d5bc9f48bc9dec7fc75a": {
         "class": "format",
         "date": "2026-12-29",
@@ -415,6 +427,12 @@
         "class": "format",
         "date": "2026-12-19",
         "reason": "The Readiness field and its wording are the skill's template.",
+        "reviewer": "independent-reviewer"
+      },
+      "d904ff02380ecc63f964afd007015cf257f0a517353f12f92eec6ea9fc0ef196": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The post's text stands beside the image, so an image that repeats it gives the person nothing to read it for.",
         "reviewer": "independent-reviewer"
       },
       "f1454279a389afc2f8444e71c79443125c474a05166dbd9ccc5129601b9324cd": {

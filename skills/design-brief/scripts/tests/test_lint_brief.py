@@ -277,7 +277,7 @@ def test_lint_brief_never_takes_a_brief_or_a_result_as_a_source(tmp_path):
 
 def test_lint_brief_takes_a_proposed_text_that_quotes_its_sentence(tmp_path):
     for line in ('- Proposed text: "Bread at 6:30" From: "The oven opens at 6:30, from Tuesday to Saturday."',
-                 '- **Proposed text:** \u201cCome early\u201d **From:** \u201cCome early.\u201d (title, 120 px)'):
+                 '- **Proposed text:** \u201cSet the alarm\u201d **From:** \u201cCome early.\u201d (title, 120 px)'):
         out = whole(tmp_path, text=line)
         assert out["errors"] == [] and out["counts"]["proposed_texts"] == 1 and out["summary"].endswith("proposed texts: 1")
 
@@ -289,6 +289,13 @@ def test_lint_brief_refuses_a_proposed_text_with_another_number_or_no_sentence(t
         "proposed text 'Bread at 5:30': the number 5 is not in its From sentence"]
     assert any("word for word" in e for e in whole(tmp_path, text=line.format("Best in town", "We are the best."))["errors"])
     assert any("is written" in e for e in whole(tmp_path, text='- Proposed text: "Best in town"')["errors"])
+
+
+def test_lint_brief_refuses_a_proposed_text_that_is_its_sentence_again(tmp_path):
+    line = '- Proposed text: "{}" From: "Come early."'
+    for words in ("Come early.", "come early", "Come early!"):
+        assert any("From sentence again" in e for e in whole(tmp_path, text=line.format(words))["errors"])
+    assert whole(tmp_path, text=line.format("The first loaf waits for no one"))["errors"] == []
 
 
 def test_lint_brief_open_directions_wait_for_the_user(tmp_path):

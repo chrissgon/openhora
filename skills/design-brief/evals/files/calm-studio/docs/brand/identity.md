@@ -16,5 +16,6 @@
 ## Images of posts
 
 - Quiet: small type on a wide empty ground. Nothing large, nothing that calls out.
+- Every post's image has the same one idea, "Empty room": the words rest low on the ground, like one person sitting in a large quiet room, and the space above them is the silence. Nothing is drawn.
 - The text is Spectral 500 at 28 px.
 - No logo and no name of the studio: the account already says who speaks.

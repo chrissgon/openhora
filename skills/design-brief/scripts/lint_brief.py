@@ -27,7 +27,8 @@ Checks:
     line `- User, YYYY-MM-DD: …` of Sources, and the summary counts those. Any other colour with no --source
     given fails. A brief or a result is never a source (exit 2)
   - every `Proposed text: "…" From: "…"` line of Content, in an image brief only: the From sentence is in a
-    --source file word for word, and every number of the proposed text is in that sentence
+    --source file word for word, every number of the proposed text is in that sentence, and the proposed text is
+    not that sentence again
   - Creative direction names at least one "Direction <X>"; when the header does not say one was chosen, two or
     more, and Readiness is not yes: the user has not chosen yet
   - Evaluation criteria has at least 5 `- CRIT-n:` lines; Deliverables has at least one line
@@ -101,6 +102,8 @@ def proposed_errors(content, kind, sources):
         words, origin = m.groups()
         if not any(origin.rstrip(".") in s for s in known):
             errors.append(f"proposed text {words!r}: its From sentence is in none of the --source files word for word")
+        if words.lower().rstrip(".!?… ") == origin.lower().rstrip(".!?… "):
+            errors.append(f"proposed text {words!r} is its From sentence again; write words of its own, or drop the mark if the user asked for the post's text")
         number = r"\d+(?:[.,]\d+)*"
         for n in sorted(set(re.findall(number, words)) - set(re.findall(number, origin))):
             errors.append(f"proposed text {words!r}: the number {n} is not in its From sentence")

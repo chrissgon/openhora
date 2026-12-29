@@ -6,11 +6,11 @@
 
 1. What the person asked explicitly, done exactly as asked. When a document of the project says otherwise, the skill says so in one line, does it anyway and asks nothing again.
 2. What the project already decided: its design and brand documents and its recorded decisions.
-3. What nobody decided. A small detail is chosen and shown. The colours, the style or the idea are offered as suggestions, one recommended, in one question. When nobody says which words go on a post's image, the model writes a title from the post, names the sentence it came from and shows it.
+3. What nobody decided. A small detail is chosen and shown. The colours, the style or the idea are offered as suggestions, one recommended, in one question. When nobody says which words go on a post's image, the model writes a title from the post, names the sentence it came from and shows it. The post's text stands beside the image, so the title never repeats it, whole or sentence by sentence. What is suggested is how it looks, never a fact.
 
 What the network or the file accepts, facts and claims with a source, the approval before anything goes out and security are not choices of look, and stay as they were.
 
-**What leaves.** The skills' own taste and size rules: the minimum text sizes, the minimum counts of colours, sizes and typefaces the brief's lint asked for, the refusal of a colour that is only outside the design system, the scale and "drama" requirements, the logo on every image, the fixed three directions, the rule that wrote no brief without a design document, and the way a heavy image was made lighter by changing what is seen. The lint now takes the project's files as sources (`--source`), and code still refuses a colour none of them has and a proposed text whose sentence or numbers are in none of them.
+**What leaves.** The skills' own taste and size rules: the minimum text sizes, the minimum counts of colours, sizes and typefaces the brief's lint asked for, the refusal of a colour that is only outside the design system, the scale and "drama" requirements, the logo on every image, the fixed three directions, the rule that wrote no brief without a design document, and the way a heavy image was made lighter by changing what is seen. The lint now takes the project's files as sources (`--source`), and code still refuses a colour none of them has and a proposed text whose sentence or numbers are in none of them. It also refuses a proposed text that is its own sentence again.
 
 **A plain yes.** A plain yes to a message that recommended one answer for each question accepts those answers. It supplies no missing fact, and it is never the yes of a confirmation gate, which stays the explicit yes to the payload shown.
 

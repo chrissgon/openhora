@@ -9,7 +9,7 @@ Lessons from real runs (a prompt-to-prototype tool, a generative design tool wit
 ## What makes a tool copy or drift
 
 - An attached design of the same artifact: the tool switches to design-to-code and reproduces it. Attach the brief and reference images instead; attach the old design only in round 2, as structure.
-- Three directions in one run: the tool blends them. One run, one project or one file per direction.
+- Several directions in one run: the tool blends them. One run, one project or one file per direction.
 - Token names without values: the tool falls back to its own palette. Write the values, or confirm the tool loaded the design system and still restate the brand colour and display size.
 - A library the tool cannot load: the tool imitates the components with its own CSS. Make linking the real stylesheet (CDN URL pinned to a version) non-negotiable, and give real markup.
 - Tool-side skills and kits are often invoked explicitly (a slash command); an uploaded skill that is never invoked does nothing.

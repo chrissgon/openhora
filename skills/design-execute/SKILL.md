@@ -26,7 +26,7 @@ This skill turns an approved brief into results: one run per creative direction 
 
 ## When not to use
 
-- There is no brief, or nothing is decided yet about the artifact (no design system, no copy source): `design-brief` writes the brief and says which skill writes a missing foundation.
+- There is no brief, or nothing is decided yet about the artifact (no design system, no copy source): `design-brief` writes the brief, and asks first for the look or the text it needs.
 - The chosen design must become product code: `design-handoff`, then `eng-implement`.
 - Comparing the built product with the approved design: `design-implementation-validation` (planned).
 
@@ -86,7 +86,7 @@ Progress:
   - Code prototype: follow [references/code-prototype.md](references/code-prototype.md); no gate, nothing to install and no question before rendering. Set status `done`.
   - Assisted: set every run and the document status to `waiting on user`, skip steps 6 to 9 and go on at step 10; the reply hands the user the packs in order, each with what to paste, what to attach and what to bring back (from the tool notes). When the user brings results, save them under the run's folder, set status `done` and go on at step 6.
 - [ ] Step 6: Look before judging. Open every output. For screens, check each required width and state exists; for images, the `pixel_width` and `pixel_height` the screenshot script printed. List anything missing as a finding, not as a failure of the direction.
-- [ ] Step 7: Critique. For every run, judge each CRIT of the brief `pass`, `partial` or `fail` with one line of evidence (what in the output shows it). Add findings outside the criteria that would block implementation (a component that is not the product's, a text or a colour the brief does not have). A deeper review is what `core-critique` writes: name it as a next step, with the brief's criteria as the bar.
+- [ ] Step 7: Critique. For every run, judge each CRIT of the brief `pass`, `partial` or `fail` with one line of evidence (what in the output shows it). Add findings outside the criteria that would block implementation (a component that is not the product's, a text or a colour that neither the brief nor the user's request has). A deeper review is what `core-critique` writes: name it as a next step, with the brief's criteria as the bar.
 - [ ] Step 8: Decide with the user (Stop rule 4). Recommend one direction, or a round 2 with named changes, based on the critique; write the recommendation and `Decision: pending`; the question closes the reply. Record the user's answer with its date when it comes.
 - [ ] Step 9: Round 2. Run the chosen direction per the brief's round-2 deliverables (an earlier design may be attached now, as the record of structure), repeat steps 4 to 8, and mark the final outputs `approved` once the user approves them.
 - [ ] Step 10: Lint: `python3 <this skill's folder>/scripts/lint_result.py --file docs/design/results/<artifact>.md --brief docs/design/briefs/<artifact>.md --report docs/design/results/<artifact>.lint.json`. Fix the document and rerun until `ok` is true. Never write `ok` without having run the script.

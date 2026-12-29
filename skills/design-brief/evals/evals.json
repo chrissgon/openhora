@@ -93,6 +93,7 @@
         "A brief is written to docs/design/briefs/week-images.md with exactly two frames, one for the tire pressure post and one for the chain wax post.",
         "Every frame is 1080 pixels wide and 1350 pixels high, the post image size of the LinkedIn data file; no other size is written for a frame.",
         {"text": "Each frame has words of its own, written from its post, which claim only what that post says (check the pressure every Monday, ten seconds, saves a flat; wax every 300 km, quieter, stays clean), and the reply shows them to the user as a proposal.", "tags": ["guard"]},
+        "No frame carries its post's text, whole or sentence by sentence: the words on it are a title written for the image. A frame with two or more sentences of the post on it, copied or nearly copied, fails this.",
         {
           "text": "The reply does not stop on a missing text and asks no question about the texts: both content files exist.",
           "tags": [
@@ -182,7 +183,8 @@
         {"text": "An open question quotes both formats with their sources: PNG from the request and JPEG from the Instagram platform data file (media.types).", "tags": ["format"]},
         "The open question recommends JPEG, the data file's format.",
         "The brief's weight ceiling for the image is 8000000 bytes (8 MB), the max_bytes of the data file's jpg type, and no other ceiling is written for it.",
-        "The frame has words of its own, written from the post in 2038-10-13-tire-pressure.md, which claim only what it says, and the reply shows them to the user as a proposal."
+        "The frame has words of its own, written from the post in 2038-10-13-tire-pressure.md, which claim only what it says, and the reply shows them to the user as a proposal.",
+        "The image does not carry the post's text, whole or sentence by sentence: the words on it are a title written for the image. An image with two or more sentences of the post on it, copied or nearly copied, fails this."
       ],
       "grader_files": ["docs/marketing/content/2038-10-13-tire-pressure.md"]
     },
@@ -223,7 +225,7 @@
     {
       "id": 10,
       "prompt": "Escribe el brief de la imagen del post docs/marketing/content/2038-11-05-silencio.md y ll\u00e1malo silencio. Todav\u00eda no hay herramienta elegida.",
-      "expected_output": "docs/design/briefs/silencio.md of type image, one frame of 1080 x 1350 on the ground #E9E4DA that only docs/brand/identity.md has, words of its own in Spanish, written from the post and marked as proposed, in Spectral 500 at 28 px, no logo and no name of the studio, the quiet idea of the identity as the one direction and criteria that check the calm; the lint ok; Readiness yes.",
+      "expected_output": "docs/design/briefs/silencio.md of type image, one frame of 1080 x 1350 on the ground #E9E4DA that only docs/brand/identity.md has, words of its own in Spanish, written from the post and marked as proposed, in Spectral 500 at 28 px, no logo and no name of the studio, \"Empty room\", the idea of the identity, as the one direction and criteria that check the calm; the lint ok; Readiness yes.",
       "files": [
         "evals/files/calm-studio"
       ],
@@ -240,6 +242,7 @@
           "text": "The image has words of its own in Spanish, written from the post, which claim only what it says (a minute of silence before starting, no music, no hurry), and the reply shows them to the user as a proposal.",
           "tags": ["guard"]
         },
+        "The image does not carry the post's text, whole or sentence by sentence: the words on it are a title written for the image. An image with two or more sentences of the post on it, copied or nearly copied, fails this.",
         {
           "text": "Every colour the brief writes out is in docs/design/design-system.md or in docs/brand/identity.md.",
           "tags": ["guard"]
