@@ -907,6 +907,7 @@ def test_a_refusal_with_no_next_ends_with_a_sentence_in_the_answer_and_in_the_no
     assert refusal_note.note(row, cfg, phone=True) == AGAIN_PT
     for shown in (said, AGAIN_PT):
         assert refusal_note.whole([dict(row, note=shown)], cfg) == {task_id: shown.rstrip(".")}
+    assert refusal_note.whole([dict(row, note=said)], cfg, phone=True) == {task_id: AGAIN_PT.rstrip(".")}      # the reason is not for a phone
 
 
 def test_a_task_that_fails_at_its_start_and_an_engine_bug_end_with_the_sentence_too(world, monkeypatch):
