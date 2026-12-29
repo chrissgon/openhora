@@ -99,6 +99,8 @@ TITLE_CHARS = 120                # the longest title a request gets from its tex
 SENTENCE_ENDS = (". ", "! ", "? ", "\n")
 SELECT_TIMEOUT = 60
 PLANNING = "planning"            # the planning agent: the entry of area_agents with this name (part 0, F.6)
+HEADING = re.compile(r" {0,3}#{1,6}\s")      # a Markdown heading
+FENCE = re.compile(r"\s*(`{3,}|~{3,})([^`]*)$")      # the line that opens or closes a block of code
 MAX_DELIVERIES = 8               # each delivery costs one run of the router
 BRIEF_SKILL = roles.load()["brief"]  # runtime/roles.json: a route to it plans one brief task, and the delivery is routed again after it
 BRIEFS_DIR = "docs/workbench/briefs/"
@@ -135,6 +137,14 @@ class PlanError(Exception):
 
 class PlanRefusal(ValueError):
     """A ValueError whose sentence this file wrote. A plain one (int(), a date) quotes the value it refused."""
+
+
+class TooMany(PlanRefusal):
+    """A request that lists more than MAX_DELIVERIES deliveries: each costs one run of the router. `listed` is how many."""
+
+    def __init__(self, listed: int):
+        super().__init__(phrases.en("REQUEST_LISTS_TOO_MANY").format(n=listed, limit=MAX_DELIVERIES))
+        self.listed = listed
 
 
 def why(error: Exception, place, *also) -> str:
@@ -566,6 +576,11 @@ def no_limit_line(tasks: list, say=phrases.en) -> str:
     return say("PLAN_NO_LIMIT").replace("{model}", ", ".join(models)) if models else ""
 
 
+def joined_line(payload: dict, say=phrases.en) -> str:
+    """The sentence of a plan whose request was read as one job though it lists several things (joined()), or "". `say`: as in level_line."""
+    return say("PLAN_READ_AS_ONE") if payload.get("joined") else ""
+
+
 def level_lines(payload: dict, say=phrases.en) -> list:
     """level_line of each entry of a plan's `levels`, each named by its delivery when the request lists several."""
     levels = payload.get("levels") or []
@@ -633,6 +648,9 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
                (f"; flow file flows/{flow}.json" if flow and flow != DELIVERIES_FLOW else "")
     lines = [f"Plan for request {request['id']}: {request_title(request)}", f"Source: {said}", language.payload_line(payload), ""]
     lines[2:2] = [f"Level: {line}" for line in level_lines(payload)]   # after `Source:`
+    if deliveries is not None and joined(request["text"]):
+        payload["joined"] = True
+        lines[2:2] = [joined_line(payload)]
     if several:
         lines += ["Deliveries (a delivery starts after an earlier one only when it reads what that one writes):"]
         lines += [f"- {d['item']}: {d['route']} -> {', '.join(d['tasks'])}"
@@ -867,18 +885,57 @@ def wait_lines(waits: list, missing: list, cycles: list, titles: dict) -> list:
 # --- stage 6: several deliveries, the brief, sub-tasks -------------------------------------------------------------
 
 
+def _fenced(lines: list) -> set:
+    """The numbers of the lines of each block of code (``` or ~~~, its two marks included). A mark that nothing closes opens no block."""
+    out, start, mark = set(), None, ""
+    for n, line in enumerate(lines):
+        found = FENCE.match(line)
+        if found and start is None:
+            start, mark = n, found[1]
+        elif found and found[1].startswith(mark) and not found[2].strip():
+            out.update(range(start, n + 1))
+            start = None
+    return out
+
+
+def _one_document(lines: list) -> bool:
+    """Whether a text is the description of one job, and its "- " lines are parts of it: it has a Markdown heading, and more than one list. A list
+    ends at a heading, or at a text line, not indented, after a blank line. One list under a heading is a list of deliveries. `lines`: with no block of code."""
+    lists, inside, blank = 0, False, False
+    for line in lines:
+        if line.lstrip().startswith("- "):
+            lists, inside = lists + (not inside), True
+        elif HEADING.match(line) or (blank and line.strip() and not line[0].isspace()):
+            inside = False
+        blank = not line.strip()
+    return lists > 1 and any(HEADING.match(line) for line in lines)
+
+
+def _items(text: str) -> tuple:
+    """(the text's lines, the numbers of its "- " lines, whether they are parts of one job). A "- " line in a block of code is one too, so that no
+    delivery is lost in silence; only the question whether the text is one document leaves the blocks out."""
+    lines = (text or "").splitlines()
+    listed = [n for n, line in enumerate(lines) if line.lstrip().startswith("- ")]
+    fenced = _fenced(lines)
+    return lines, listed, len(listed) > 1 and _one_document([line for n, line in enumerate(lines) if n not in fenced])
+
+
+def joined(text: str) -> bool:
+    """Whether split() took two or more "- " lines of a request as parts of one job: its plan says so, since they may be separate jobs."""
+    return _items(text)[2]
+
+
 def split(text: str) -> dict:
     """The deliveries of a request: {"preamble", "items"}. A line is an item when, after leading spaces, it starts
-    with "- ". Fewer than two such lines: one item, the whole text, and no preamble. Otherwise the preamble is every
-    other line joined, and each item is its line without the "- ". More than MAX_DELIVERIES items: ValueError."""
-    lines = (text or "").splitlines()
-    items = [line.lstrip()[2:].strip() for line in lines if line.lstrip().startswith("- ")]
-    if len(items) < 2:
+    with "- ". Fewer than two such lines, or the description of one job (_one_document): one item, the whole text, and no preamble. Otherwise
+    the preamble is every other line joined, and each item is its line without the "- ". More than MAX_DELIVERIES items: TooMany."""
+    lines, listed, one = _items(text)
+    items = [lines[n].lstrip()[2:].strip() for n in listed]
+    if len(items) < 2 or one:
         return {"preamble": "", "items": [text]}
     if len(items) > MAX_DELIVERIES:
-        raise PlanRefusal(f"the request lists {len(items)} deliveries and the limit is {MAX_DELIVERIES}: each costs one run "
-                         "of the router; split it into several requests")
-    preamble = "\n".join(line for line in lines if not line.lstrip().startswith("- ")).strip()
+        raise TooMany(len(items))
+    preamble = "\n".join(line for n, line in enumerate(lines) if n not in listed).strip()
     return {"preamble": preamble, "items": items}
 
 

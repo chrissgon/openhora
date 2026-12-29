@@ -1025,6 +1025,7 @@ PLAN_NOT_LAST_ACCOUNT: To choose the account, tap a button on the question or re
 PLAN_NOT_PLANNED: Not planned 3: the first item. What the planning agent said:
 PLAN_NO_LIMIT: No limit in money on model-x: you chose this. On a paid key, the limits of paid keys stay.
 PLAN_READING: I am reading your newer message first, so I did nothing with this answer. If my question still stands, answer it again.
+PLAN_READ_AS_ONE: I read this request as one job, because it has headings and more than one list. If these are separate jobs, send one request for each.
 PLAN_REPAIR_ROUND: If a review asks for changes, the work may go back once to be fixed and reviewed again, without you where your settings allow it. That is two more runs for each review. After that, you decide.
 PLAN_REPLACED: This plan was replaced. Look at the new one.
 PLAN_REPLY_HOW_ACCOUNT: Reply with the name of the account.
@@ -1149,6 +1150,7 @@ RELEASED: Released #42.
 REPLY_LINE: Reply to this message to answer.
 REPLY_TO_CARD: Reply to the card of this decision to act on it.
 REPLY_WORDS_LINE: Reply "yes" to approve or "no" to decline.
+REQUEST_LISTS_TOO_MANY: The request lists 3 deliveries and the limit is <limit>. Split it into several requests. If it is one job, start the lines of its lists with * and not with -.
 REQUEST_NOT_ROUTED: Request 42 was not planned: it is the only free slot. Ask for it again when you want it planned.
 REST_OF_REQUEST: the rest of this request
 RETRY_NOTHING: Number 12 cannot run again now: only a task that failed or was stopped can.

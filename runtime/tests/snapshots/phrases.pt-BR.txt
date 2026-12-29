@@ -1025,6 +1025,7 @@ PLAN_NOT_LAST_ACCOUNT: Para escolher a conta, toque em um botão da pergunta ou 
 PLAN_NOT_PLANNED: Não planejado 3: the first item. O que o agente de planejamento disse:
 PLAN_NO_LIMIT: Sem limite de dinheiro no model-x: foi você quem escolheu. Numa chave paga, os limites de chaves pagas continuam.
 PLAN_READING: Estou lendo primeiro a sua mensagem mais nova, então não fiz nada com esta resposta. Se a minha pergunta ainda valer, responda de novo.
+PLAN_READ_AS_ONE: Li este pedido como um trabalho só, porque ele tem títulos e mais de uma lista. Se são trabalhos separados, mande um pedido para cada um.
 PLAN_REPAIR_ROUND: Se uma revisão pedir mudanças, o trabalho pode voltar uma vez para ser corrigido e revisado de novo, sem você se as suas configurações permitirem. São mais duas execuções por revisão. Depois disso, você decide.
 PLAN_REPLACED: Este plano foi trocado. Veja o novo.
 PLAN_REPLY_HOW_ACCOUNT: Responda com o nome da conta.
@@ -1149,6 +1150,7 @@ RELEASED: #42 liberada.
 REPLY_LINE: Responda a esta mensagem com a sua resposta.
 REPLY_TO_CARD: Para decidir, responda à mensagem do pedido de aprovação.
 REPLY_WORDS_LINE: Responda "sim" para aprovar ou "não" para recusar.
+REQUEST_LISTS_TOO_MANY: O pedido lista 3 entregas e o limite é <limit>. Divida em vários pedidos. Se for um trabalho só, comece as linhas das listas com * e não com -.
 REQUEST_NOT_ROUTED: O pedido 42 não foi planejado: it is the only free slot. Peça de novo quando quiser que ele seja planejado.
 REST_OF_REQUEST: o resto deste pedido
 RETRY_NOTHING: O número 12 não pode rodar de novo agora: só uma tarefa que falhou ou foi parada pode.
