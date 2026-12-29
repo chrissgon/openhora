@@ -10,6 +10,24 @@ of the Interface page: the deploy builds it from `interface/` with `python3 scri
 
 `/proof` works on Netlify because it serves `proof.html`; a plain static server needs `/proof.html`.
 
+## Publishing
+
+Netlify serves openhora.dev today (`netlify.toml`). The site is moving to Cloudflare; until the domain has moved, both are set up here and `scripts/tests/test_build_site.py` checks that they send the same headers on every path.
+
+At Cloudflare the site is a Worker with static files and no program (`wrangler.jsonc`, `cloudflare/_headers`). It is built on Cloudflare's side from `main`; there is no secret in this repository and no workflow. These are the settings of the project `openhora` there, and they live only in its dashboard:
+
+- Repository: this one alone. Production branch: `main`. Builds for other branches: off.
+- Build command: `python3 scripts/build_site.py --out site-dist --replace`
+- Deploy command: `npx --yes wrangler@4.177.0 deploy`
+- Include paths: `site/*, interface/*, scripts/build_site.py, scripts/build_demo.py, cloudflare/*, wrangler.jsonc`
+- Exclude paths: `site/tests/*, site/tools/*, site/README.md`
+
+A change to the version of the tool is made in both places. `build_site.py` leaves out what is for contributors (the tests, the tools, this file, the source of the styles), which Netlify serves today, and refuses a new kind of file until somebody says whether it is public.
+
+    python3 scripts/build_site.py --out site-dist --replace                                        # what is published
+    npx --yes wrangler@4.177.0 dev --local                                                          # serve it here, with the headers, the redirects and the 404 page
+    python3 scripts/compare_sites.py --old https://openhora.dev --new https://<test address>        # path by path: status, type and headers
+
 ## The facts are generated
 
 Every number, date, model list and band the pages state sits in a block between `<!-- facts:begin <name> -->` and `<!-- facts:end <name> -->`. Nothing
