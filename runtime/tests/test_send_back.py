@@ -491,6 +491,15 @@ def test_the_card_says_why_the_work_does_not_go_back_by_itself(tree, first):
     noted_no_line(review_card(path))
 
 
+def test_the_note_is_a_run_note_said_in_the_person_s_language(tree):
+    refusal_note = st.load("refusal_note")
+    assert "REVIEW_NO_LINE" in refusal_note.RUN and "REVIEW_NO_LINE" not in refusal_note.ASKING
+    path, _request = repairing(tree, first=page("request changes", where="src/app.py"), language="pt-BR")
+    go(path)
+    cfg = ops_core.context(path)["cfg"]
+    assert phrases.text("REVIEW_NO_LINE", cfg) in refusal_note.decision(review_card(path), cfg)["body"]
+
+
 def test_a_review_in_the_right_form_goes_back_with_no_such_note(tree):
     path, request = repairing(tree)
     go(path)

@@ -1222,7 +1222,7 @@ REVIEW_ASKS_CHANGES_AUTO: The review asked for changes. See below what it found.
 REVIEW_MAY_GO_BACK: In the terminal, you can also send the work back to be fixed and reviewed again.
 REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_NOT_TESTED: We have not tested model-x, which does the review. Read its review with care.
-REVIEW_NO_LINE: The review does not say clearly which line to fix, so the work does not go back by itself.
+REVIEW_NO_LINE: The platform did not find, in the review, a serious problem on a line of a changed file, so the work cannot go back by itself.
 REVIEW_REPAIR_FAILED: The work went back after the review, but the fix did not finish, so the work stopped here. See below what the review found. You can release it anyway, cancel the request, or answer here to have the review done again.
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.

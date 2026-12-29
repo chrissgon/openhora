@@ -171,7 +171,7 @@ def test_a_run_that_puts_the_persons_text_back_holds_nothing_and_does_not_claim_
     assert json.loads((Path(out["run_dir"]) / "returned.json").read_text())["files"] == []
 
 
-def gate(tree) -> dict:
+def gate(tree, mine: bool = True) -> dict:
     """The change step, released, then a pull request step that also rewrites the person's document."""
     project = tree["project"]
     config = project / "docs" / "workbench" / "runtime.json"
@@ -179,7 +179,8 @@ def gate(tree) -> dict:
     path = git_project(tree)
     ops.accept_config(path, ops.project_config.load(path)["sha256"])
     answers(tree, base_commit=git(project, "rev-parse", "HEAD").strip(), branch_exists=False)
-    persons(tree)
+    if mine:
+        persons(tree)
     code(tree, "echo v2 > src/app.py\n")
     (tree["adapter"] / "gate.sh").write_text(
         RUN + 'd=$(mktemp -d "$TMPDIR/tmp.XXXXXXXX")\n'
@@ -260,6 +261,29 @@ def test_the_approval_names_a_declared_file_that_changed_during_the_first_try(tr
 
     monkeypatch.setattr(lab, "run_skill", meanwhile)
     not_placed_named(gate(tree)["item"])
+
+
+def test_a_document_the_request_wrote_and_the_pull_request_step_lost_stands_in_one_list_only(tree, monkeypatch):
+    md = tree["tree"] / "skills" / "demo-gate" / "SKILL.md"
+    md.write_text(md.read_text().replace("outputs: []", f"outputs: [{PLAN}]"))
+    git_project(tree)
+    with open(tree["project"] / ".git" / "info" / "exclude", "a") as f:      # never part of what is sent: only `left_in_project` names it
+        f.write(PLAN + "\n")
+    lab, count = st.load("lab"), []
+    real = lab.run_skill
+
+    def meanwhile(*args, **kwargs):
+        count.append(1)
+        if len(count) == 1:      # the change step writes the document: it is the request's own text
+            code(tree, f"echo v2 > src/app.py\nmkdir -p docs/business; echo step > {PLAN}\n")
+        result = real(*args, **kwargs)
+        if len(count) == 2:      # the person edits it while the pull request step runs
+            persons(tree, "changed during\n")
+        return result
+
+    monkeypatch.setattr(lab, "run_skill", meanwhile)
+    item = gate(tree, mine=False)["item"]
+    not_placed_named(item)
 
 
 def test_an_approval_with_nothing_lost_is_as_before(tree):
