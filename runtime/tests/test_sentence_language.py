@@ -397,7 +397,7 @@ def artifact_facts(cfg):
     return (language.effective(None, cfg["language"]), language.line(None, cfg["language"]), language.plan_line([None, None], cfg["language"]))
 
 
-ARTIFACT_FACTS = (("pt-BR", False), language.PROJECT_LINE.format(tag="pt-BR"), "Language: pt-BR")
+ARTIFACT_FACTS = (("pt-BR", False), language.PROJECT_LINE.format(tag="pt-BR"), "Language of the documents: pt-BR")
 
 
 def test_vacuity_a_language_rule_that_read_the_key_would_change_the_artifact_and_the_test_above_would_fail(monkeypatch):

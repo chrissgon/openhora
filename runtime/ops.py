@@ -1146,7 +1146,7 @@ def _plan_pending(ctx: dict, request: dict, tasks: list, route_read, source: str
     tasks = ops_models.mark_no_limit(ctx, request, language_rules.with_language([dict(t) for t in tasks], request.get("language")))   # the person's choice is a field of each task: the hash covers it
     built = plan.build(request, tasks, route_read, source, limits, past, flow=flow, bound=bound,
                        project_language=ops_language.project_of(ctx["cfg"]),
-                       levels=ops_plan_level.named(request, flow) if source == "named" else None, most=ops_large.most(ctx, request))
+                       levels=ops_plan_level.named(request, flow) if source == "named" else None, most=ops_large.most(ctx, request), models=ops_large.models_now(ctx, request))
     return ops_waits.annotate(ctx, request, {"kind": "plan", **built})
 
 
