@@ -1330,6 +1330,7 @@ STATE_WAIT_ITEM: plan "Quarterly review" (decisão 42)
 STATUS_PRIVATE_LINE: (o andamento do trabalho, com palavras das suas contas)
 STEP_DID_NOT_SAY: Esta etapa não disse se terminou todo o trabalho dela, então o trabalho parou aqui. Leia abaixo o que ela fez. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STEP_LEFT_A_PART: Esta etapa diz que uma parte do trabalho dela não foi feita, então o trabalho parou aqui. O fim do texto diz o que falta. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
+STEP_START_AGAIN: Comece este passo de novo. Se ele parar no mesmo lugar, cancele este pedido.
 STILL_WORKING: Ainda estou trabalhando na última mensagem.
 TAP_CLOSED: Este pedido de aprovação já foi decidido ou encerrado, então nada foi feito agora.
 TAP_REPLACED: Este pedido de aprovação foi trocado por um mais novo, então nada foi feito. Use o mais novo.

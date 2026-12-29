@@ -29,6 +29,10 @@ key of RUN), and its body begins with the English sentences.
 
 A task or request that ended "nothing to do" (a row with a `nothing_code`, #1155) holds one of three sentences with no value (NOTHING), said the same way.
 
+A step that failed with no sentence of its own holds the one of STEP: it is said in the person's language after the step and the code, which are the reason
+(on a phone, alone); a task that failed at its start or on an error of the engine keeps no
+record, and is told by the form of its note (START_AGAIN_FORM).
+
 A stored text is replaced only when it is exactly what its own record makes, so three things are shown as they are: a note or a review stored before this
 package (no `said`), a note written later over an older record (a stopped task), and a record that is not in its form. A value is put in the phrase as text and is
 never read as a template. `tag` is the language of the person, which runtime/ops_grants.py reads; None is the open scope's or the project's.
@@ -55,6 +59,8 @@ NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull req
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
+STEP = (steps.START_AGAIN,)      # the sentences of a step that failed, kept in its failure record as POST's are
+START_AGAIN_FORM = re.compile(rf"(?:{steps.STEP_NAME.pattern}: {steps.CODE.pattern}(?: {steps.FIELD.pattern})?|internal error \(\w{{1,80}}\)) -- ")      # before the sentence, in a note that keeps no record
 ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
 RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_WITH_A_KEY", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED", "REVIEW_MAY_GO_BACK")      # every note on top of a run's card; the last seven only tell
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
@@ -155,6 +161,14 @@ def _cost_said(stored):
     return None
 
 
+def _before_start_again(text, sentence: str):
+    """What a note holds before `sentence`, when the note is a step's or an engine error's (START_AGAIN_FORM) followed by it, else None."""
+    if not isinstance(text, str) or not text.endswith(" -- " + sentence):
+        return None
+    begins = text[:-len(sentence)]
+    return begins if START_AGAIN_FORM.fullmatch(begins) else None
+
+
 def note(row: dict, cfg=None, tag=None, phone: bool = False):
     stored = row.get("note")
     if row.get("nothing_code"):
@@ -170,9 +184,13 @@ def note(row: dict, cfg=None, tag=None, phone: bool = False):
             with phrases.scope(tag or phrases.current_scope()):
                 return phrases.phone(SHORT, cfg)
         return _text((UNEXPECTED, {"error": _unexpected_place(stored)}), cfg, tag)
+    begins = _before_start_again(stored, phrases.en(steps.START_AGAIN)) if row.get("state") == "failed" else None
+    if begins is not None:      # the engine's own sentence: the step and the code stay before it, as they are the reason; a phone gets the sentence alone
+        said = _text((steps.START_AGAIN, {}), cfg, tag)
+        return said if phone else begins + said
     state = row.get("step_state")
     record = state.get("failure") if isinstance(state, dict) else None
-    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST):
+    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP):
         return stored
     if any(not isinstance(record.get(name), str) for name in ("step", "code", "field", "next")) or stored != steps.note_text(record):
         return stored
@@ -190,7 +208,9 @@ def _known(text, cfg):
         fields = _values(phrases.text(key, cfg), text)
         if fields is not None and _shaped(fields, SAID_MONEY if key in LIMIT else MONEY):
             return key
-    for key in (*POST, UNEXPECTED):
+    if _before_start_again(text, phrases.text(steps.START_AGAIN, cfg)) is not None:
+        return steps.START_AGAIN
+    for key in (*POST, *STEP, UNEXPECTED):
         parts = [(re.escape(before), name) for before, name, _spec, _conversion in string.Formatter().parse(phrases.text(key, cfg))]
         found = re.fullmatch("".join(before + (f"(?P<{name}>.+)" if name else "") for before, name in parts), text)
         if found and (PLACE.fullmatch(found["error"]) if key == UNEXPECTED else all(_plain(v) for v in found.groupdict().values())):
@@ -200,12 +220,14 @@ def _known(text, cfg):
 
 def whole(rows: list, cfg=None, phone: bool = False) -> dict:
     """{task id: the sentence, without its last full stop} for the newest WHOLE_MAX failed tasks (the highest ids) whose note, as `status` said it, is a sentence of this module.
-    On a messaging app (`phone`) the note of an error nobody expected says neither its type nor its place, and where the page is."""
+    On a messaging app (`phone`) the note of an error nobody expected says neither its type nor its place, and where the page is. The engine's
+    own sentence of a failed step stands alone there, without the step and the code."""
     out = {}
     for row in sorted((r for r in rows if r.get("state") == "failed" and isinstance(r.get("note"), str)), key=lambda r: -r["id"]):
         key = _known(row["note"], cfg)
         if key is not None and len(out) < WHOLE_MAX:
-            out[row["id"]] = (phrases.phone(SHORT, cfg) if phone and key == UNEXPECTED else row["note"]).rstrip(".")
+            short = {UNEXPECTED: lambda: phrases.phone(SHORT, cfg), steps.START_AGAIN: lambda: phrases.text(steps.START_AGAIN, cfg)}.get(key) if phone else None
+            out[row["id"]] = (short() if short else row["note"]).rstrip(".")
     return out
 
 
