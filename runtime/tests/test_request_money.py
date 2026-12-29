@@ -346,3 +346,17 @@ def test_a_no_that_cannot_cancel_now_leaves_the_question_open(money, monkeypatch
     with pytest.raises(ops.OpsError):
         ops.reject(money["path"], decisions(money, rid)[0]["id"])
     assert decisions(money, rid)[0]["status"] == "open"
+
+
+@pytest.mark.parametrize("channel, sender, by, actor", [
+    ("terminal", None, "user from terminal", "terminal"),
+    ("messaging", "telegram:111", "user from messaging, profile default", "messaging:telegram:default:111")])
+def test_a_no_to_the_money_keeps_who_said_it_and_from_where(money, channel, sender, by, actor):
+    configure(money, channels={"messaging": ["read", "reject-cancel"]})
+    rid, _tasks, _out = stopped_by_money(money)
+    item = decisions(money, rid)[0]
+    ops.reject(money["path"], item["id"], channel=channel, sender=sender)
+    ctx = ops_core.context(money["path"])
+    assert ctx["store"].task_get(ctx["conn"], rid)["stop_requested_by"] == by
+    found = decisions(money, rid)[0]
+    assert (found["resolved_by"], found["actor"]) == (by, actor)

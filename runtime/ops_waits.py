@@ -414,14 +414,17 @@ def accept(ctx: dict, item: dict, actor=None) -> dict:
 MONEY_NOT_FROM_MCP = "/{verb} is done in the terminal or on the page"
 
 
-def reject_acceptance(ctx: dict, item: dict, channel, actor, cancel) -> dict:
+def reject_acceptance(ctx: dict, item: dict, channel, sender, actor, cancel) -> dict:
     """acceptance_resolve `rejected` for the person. A no to the money of a request is never the MCP mode's (whatever the project grants it)
-    and cancels the request: what was written stays. cancel: ops_cancel.cancel_request, which imports this file."""
+    and cancels the request: what was written stays. The request keeps the channel (and a messaging sender's profile), the decision the actor.
+    cancel: ops_cancel.cancel_request, which imports this file."""
     money = (item.get("payload") or {}).get("what") == request_money.WHAT
     if money and channel == "mcp":
         raise core.OpsError(MONEY_NOT_FROM_MCP.format(verb="reject"), 1)
     if money and item["status"] == "open":      # the cancel first: when it cannot be done now, the question stays open
-        ended = cancel(ctx, item["task_id"])["cancelled"]
+        ended = cancel(ctx, item["task_id"], channel=channel, sender=sender)["cancelled"]
+        if actor:
+            core._stored(ctx, ctx["store"].pending_actor_set, item["id"], actor=actor)
         return {"pending_id": item["id"], "task_id": item["task_id"], "cancelled": ended,
                 "task_state": core._stored(ctx, ctx["store"].task_get, item["task_id"])["state"]}
     return core._stored(ctx, ctx["store"].acceptance_resolve, item["id"], resolution="rejected", by="user", actor=actor)

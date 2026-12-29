@@ -3203,6 +3203,13 @@ def plan_replace(conn: sqlite3.Connection, pending_id: int, *, sha256: str, titl
     return {"pending_id": new, "request_id": request["id"], "replaced": pending_id}
 
 
+def pending_actor_set(conn: sqlite3.Connection, pending_id: int, *, actor: str) -> None:
+    """Write who answered a decision that a cancel closed (a no to the money of a request is a cancel): only where nobody is written yet."""
+    actor = text_arg(actor, "actor", ACTOR_MAX)
+    with write(conn):
+        conn.execute("UPDATE pending_decisions SET actor = ? WHERE id = ? AND status = 'cancelled' AND actor IS NULL", (actor, pending_id))
+
+
 def plan_approve(conn: sqlite3.Connection, pending_id: int, *, by: str, waits: list | None = None,
                  go_ahead=(), actor: str | None = None, note: str | None = None) -> dict:
     """Approve a `plan`: the tasks of its payload["tasks"] are created as request_add creates a plan's tasks, the

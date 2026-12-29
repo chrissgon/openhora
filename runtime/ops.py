@@ -1319,7 +1319,7 @@ def reject(project: str, pending_id: int, note: str | None = None, channel: str 
         ops_flows.discard_staged(ctx, item["task_id"])      # and the files handed over for it
         return out
     if item["kind"] == "acceptance":
-        return ops_waits.reject_acceptance(ctx, item, channel, actor, ops_cancel.cancel_request)
+        return ops_waits.reject_acceptance(ctx, item, channel, sender, actor, ops_cancel.cancel_request)
     if item["kind"] == "effect":
         said = core._text(note, "the note") if note is not None else None
         with ops_step_effects.resolution_guard(ctx, item):    # refused while the write of an output runs: it would end with no record
