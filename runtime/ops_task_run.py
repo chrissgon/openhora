@@ -815,11 +815,11 @@ def _tmp_files(tmp) -> list:
 
 def _gate_payload(result: dict, dest: str, tmp_files, kind) -> dict:
     """The payload a gate run wrote, recovered (runtime/effects.py) and kept as <dest>/payload.md; everything else
-    under the returned temporary folder is deleted, and only its names and sizes are kept. Returns {"recovered",
-    "why", "payload_file", "payload_sha256", "parsed", "tmp_left"}."""
+    under the returned temporary folder is deleted, and only its names and sizes are kept (effects.tmp_left). Returns {"recovered",
+    "why", "payload_file", "payload_sha256", "parsed", "tmp_left"[, "tmp_left_total"[, "tmp_left_file"]]}."""
     found = effects.recover_payload(result.get("response") or "", result.get("tmp"), lab.readable)
     out = {"recovered": found["recovered"], "why": found.get("why"), "payload_file": None, "payload_sha256": None,
-           "parsed": False, "tmp_left": [{"name": rel, "bytes": size} for rel, size in tmp_files]}
+           "parsed": False, **effects.tmp_left(dest, tmp_files)}
     if found["recovered"]:
         kept = os.path.join(dest, "payload.md")
         shutil.copyfile(found["file"], kept)
