@@ -112,6 +112,9 @@ to a run in progress (runtime/orphans.py); false turns that off. Accepted in the
 It also reads "text_limit" (absent means 8000; 1000 to 20000): the most characters of a text a person sends, on every channel (runtime/person_text.py). A number above
 the one in force (the default, when none was accepted) is a widening item of accept-config, "text_limit=<number>"; a lower one asks nothing.
 
+It also reads "small_text_px" (absent means 1/30 of the image's width; 1 to 500, or false): the smallest text of a post's image, in px, that the card of
+the run which made it does not tell the person about (runtime/small_text.py); false tells nothing. It only tells: nothing is held. A change asks nothing more.
+
 It also reads "default_model" (absent means auto): the model a request or a task is routed to when nothing else chooses
 one (not the request, not the task, not the agent's fixed model): a model id of the gate file, or "auto" (the cheapest
 reliable pair, runtime/proof.py). When auto finds no pair it can choose, this model runs supervised, if it is an id, else the
@@ -174,7 +177,7 @@ TASK_RUNTIME_KEYS = ("workbench", "data_dir", "store_db", "sources_dir", "area_a
                      "protected_paths", "code", "dependencies", "max_cost_usd_per_run", "model_prices", "messaging", "channels",
                      "max_running", "default_model", "other_models", "price_max_age_days", "run_retention_days", "source_versions_kept",
                      "sweep_orphan_containers", "language", "outbox", "policies", "accounts", "research", "file_ask", "media",
-                     "imported_skills", "conversation", "text_limit")
+                     "imported_skills", "conversation", "text_limit", "small_text_px")
 # The top-level keys runtime/handlers/social.py, social_vote.py and social_vote_job.py read from the same file
 # (the social agent, which the first runtime was ported to).
 FIRST_RUNTIME_KEYS = ("agent", "harness", "model", "mailbox", "publisher", "store", "scheduler", "notification_query",
@@ -279,6 +282,7 @@ def load(project: str) -> dict:
     out["run_retention_days"] = _bounded(raw, "run_retention_days", RUN_RETENTION_DEFAULT, 1, RUN_RETENTION_MAX)
     out["source_versions_kept"] = _bounded(raw, "source_versions_kept", SOURCE_VERSIONS_DEFAULT, SOURCE_VERSIONS_MIN, SOURCE_VERSIONS_MAX)
     out["text_limit"] = _bounded(raw, "text_limit", person_text.DEFAULT, person_text.FLOOR, person_text.CEILING)
+    out["small_text_px"] = _small_text(raw)
     sweep = raw.get("sweep_orphan_containers", True)
     if not isinstance(sweep, bool):
         raise ConfigError("runtime.json sweep_orphan_containers must be true or false")
@@ -289,6 +293,19 @@ def load(project: str) -> dict:
     out["imported_skills"] = _imported_skills(raw.get("imported_skills"), out["workbench"])
     out["accounts"], out["google_folders"] = with_google_ids(_accounts(raw.get("accounts")), resolved_google_paths(out["data_dir"]))
     return out
+
+
+SMALL_TEXT_MAX = 500
+
+
+def _small_text(raw: dict):
+    """The key "small_text_px", checked: None (absent: 1/30 of the image's width), False (nothing is told) or a whole number of px."""
+    if "small_text_px" not in raw or raw["small_text_px"] is False:
+        return raw.get("small_text_px")
+    value = raw["small_text_px"]
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= SMALL_TEXT_MAX:
+        raise ConfigError(f"runtime.json small_text_px must be a whole number from 1 to {SMALL_TEXT_MAX}, or false")
+    return value
 
 
 # Retention (package P-OPS, runtime/upkeep.py): both keys optional, accepted in the terminal like every key of the file.

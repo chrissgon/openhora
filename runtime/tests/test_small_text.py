@@ -1,0 +1,168 @@
+"""Text too small on a post's image is told on the card of the run that made it, and nothing is held (package S6: runtime/small_text.py).
+Every file and name below is invented. No model call.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_small_text.py
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+import standin_tree as st
+from test_step_attach_image import png
+
+lab = st.load("lab")
+ops = st.load("ops")
+ops_core = st.load("ops_core")
+phrases = st.load("phrases")
+plan = st.load("plan")
+project_config = st.load("project_config")
+small_text = st.load("small_text")
+
+WEEK = "2027-W01"
+FOLDER = f"docs/design/results/social-{WEEK}"
+RESULTS = f"docs/design/results/social-{WEEK}.md"
+ATTACH = {"id": 9, "step_kind": "attach-image", "depends_on": [1], "step_args": {"platform": "linkedin", "week": WEEK}}
+
+
+def put(project, rel, content):
+    path = project / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+
+
+def frame(project, name, css="", head="", body="", width=1080):
+    """One image of the week, its HTML and the shared stylesheet of the folder."""
+    put(project, f"{FOLDER}/{name}.png", png(width, 1350))
+    put(project, f"{FOLDER}/{name}.html", f'<html><head><link rel="stylesheet" href="frame.css">{head}</head><body>{body}</body></html>')
+    put(project, f"{FOLDER}/frame.css", css)
+
+
+def listed(project, *names):
+    put(project, RESULTS, "".join(f"| {FOLDER}/{name}.png |\n" for name in names))
+
+
+def told(project, setting=None, returned=(RESULTS,), tasks=(ATTACH,)):
+    return small_text.notice(str(project), setting, list(tasks), 1, [{"path": p} for p in returned])
+
+
+@pytest.mark.parametrize("css, head, body, found", [
+    (".line { font-size: 13px; } h1 { font-size: 64px }", "", "", 13),
+    ("h1 { font-size: 64px }", "<style>.line { FONT-SIZE:13.5px }</style>", "", 13.5),
+    ("h1 { font-size: 64px }", "", '<p style="font-size: 20px">invented</p>', 20),
+    ("h1 { font-size: 36px }", "", "", None),
+    ("/* .old { font-size: 9px } */ h1 { font-size: 40px }", "<!-- <style>p{font-size:9px}</style> -->", "", None),
+    (".a { --note-font-size: 9px; font-size: 0px } .b { font-size: 2em }", "", "<p>font-size: 9px</p>", None),
+])
+def test_the_smallest_size_in_px_of_the_html_and_its_stylesheet(tmp_path, css, head, body, found):
+    frame(tmp_path, "one", css, head, body)
+    listed(tmp_path, "one")
+    assert told(tmp_path) == ([] if found is None else [{"path": f"{FOLDER}/one.png", "found": found, "wanted": 36}])
+
+
+def test_the_limit_is_a_thirtieth_of_the_images_own_width(tmp_path):
+    frame(tmp_path, "one", "p { font-size: 36px }", width=1200)
+    listed(tmp_path, "one")
+    assert told(tmp_path) == [{"path": f"{FOLDER}/one.png", "found": 36, "wanted": 40}]
+
+
+def test_a_project_changes_the_number_or_turns_the_notice_off(tmp_path):
+    frame(tmp_path, "one", "p { font-size: 30px }")
+    listed(tmp_path, "one")
+    assert told(tmp_path, 40) == [{"path": f"{FOLDER}/one.png", "found": 30, "wanted": 40}]
+    assert told(tmp_path, 24) == [] and told(tmp_path, False) == []
+
+
+def test_after_one_image_is_made_again_the_others_are_still_told_of(tmp_path):
+    frame(tmp_path, "one", "p { font-size: 13px }")
+    frame(tmp_path, "two", "p { font-size: 13px }")
+    listed(tmp_path, "one", "two")
+    assert [n["path"] for n in told(tmp_path, returned=[f"{FOLDER}/two.html"])] == [f"{FOLDER}/one.png", f"{FOLDER}/two.png"]
+    assert told(tmp_path, returned=["docs/design/briefs/social.md"]) == []      # a run that made nothing of the week
+
+
+def test_only_a_task_an_attach_image_step_waits_for(tmp_path):
+    frame(tmp_path, "one", "p { font-size: 13px }")
+    listed(tmp_path, "one")
+    assert told(tmp_path, tasks=()) == []
+    assert told(tmp_path, tasks=[{**ATTACH, "depends_on": [2]}]) == []
+    assert told(tmp_path, tasks=[{**ATTACH, "step_kind": "prepare-week"}]) == []
+
+
+def test_an_attach_step_with_its_posts_listed(tmp_path):
+    frame(tmp_path, "one", "p { font-size: 13px }")
+    task = {**ATTACH, "step_args": {"platform": "linkedin", "posts": [{"post": "docs/marketing/content/one.md", "image": f"{FOLDER}/one.png"},
+                                                                      {"post": "docs/marketing/content/two.md", "image": None}]}}
+    assert [n["path"] for n in told(tmp_path, returned=[f"{FOLDER}/one.png"], tasks=[task])] == [f"{FOLDER}/one.png"]
+
+
+def test_nothing_is_said_with_no_html_no_image_width_or_a_stylesheet_out_of_the_folder(tmp_path):
+    put(tmp_path, f"{FOLDER}/bare.png", png(1080, 1350))
+    put(tmp_path, f"{FOLDER}/broken.png", b"not an image")
+    put(tmp_path, f"{FOLDER}/broken.html", "<style>p { font-size: 13px }</style>")
+    put(tmp_path, "docs/design/results/far.css", "p { font-size: 9px }")
+    put(tmp_path, f"{FOLDER}/up.png", png(1080, 1350))
+    put(tmp_path, f"{FOLDER}/up.html", '<link rel="stylesheet" href="../far.css"><link rel="stylesheet" href="linked.css">')
+    (tmp_path / FOLDER / "linked.css").symlink_to(tmp_path / "docs" / "design" / "results" / "far.css")
+    listed(tmp_path, "bare", "broken", "up", "absent")
+    assert told(tmp_path) == []
+
+
+def config(tmp_path, **more):
+    project = tmp_path / "project"
+    project.mkdir(exist_ok=True)
+    put(project, "docs/workbench/runtime.json", json.dumps({
+        "workbench": str(tmp_path / "bench"), "data_dir": str(tmp_path / "data"), "store_db": str(tmp_path / "data" / "s.sqlite"),
+        "sources_dir": str(tmp_path / "sources"), **more}))
+    return str(project)
+
+
+@pytest.mark.parametrize("given, loaded", [({}, None), ({"small_text_px": False}, False), ({"small_text_px": 40}, 40), ({"small_text_px": 1}, 1),
+                                           ({"small_text_px": 500}, 500)])
+def test_the_setting_as_it_is_loaded(tmp_path, given, loaded):
+    value = project_config.load(config(tmp_path, **given))["small_text_px"]
+    assert value == loaded and type(value) is type(loaded)
+
+
+@pytest.mark.parametrize("value", [0, 501, -3, True, 36.5, "36", None])
+def test_a_setting_out_of_range_is_refused_by_its_name(tmp_path, value):
+    with pytest.raises(project_config.ConfigError, match="small_text_px"):
+        project_config.load(config(tmp_path, small_text_px=value))
+
+
+# --- on the card ------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    built = st.build(tmp_path, monkeypatch, lab)
+    tree = built["tree"]
+    st.skill(tree, "demo-images", "docs/workbench/state.md", RESULTS)
+    (tree / "flows" / "images-demo.json").write_text(json.dumps({"flow": "images-demo", "title": "Demo", "tasks": [
+        {"key": "render", "skill": "demo-images", "title": "Render", "text": "render."},
+        {"key": "attach", "step": "attach-image", "args": {"platform": "linkedin", "week": WEEK}, "title": "Attach", "text": "attach.",
+         "depends_on": ["render"]}]}), encoding="utf-8")
+    monkeypatch.setattr(ops_core, "ROOT", str(tree))
+    monkeypatch.setattr(plan, "resolve_pack", lambda pack, root: ["demo-images"])
+    adapter = built["adapter"] / "run-prompt.sh"
+    (built["adapter"] / "one.png").write_bytes(png(1080, 1350))
+    script = adapter.read_text(encoding="utf-8").replace('n=1; while', '[ -d "$cwd/.h/skills/demo-images" ] && skill=demo-images\nn=1; while').replace(
+        'case "$skill" in\n  demo-asks)', f'''case "$skill" in
+  demo-images) mkdir -p "$cwd/{FOLDER}"; cp "$here/one.png" "$cwd/{FOLDER}/one.png"; printf '<style>p {{ font-size: 13px }}</style>\\n' > "$cwd/{FOLDER}/one.html"; printf '| {FOLDER}/one.png |\\n' > "$cwd/{RESULTS}"; echo "The images are made." > "$out/response.md" ;;
+  demo-asks)''')
+    adapter.write_text(script, encoding="utf-8")
+    return str(built["project"])
+
+
+def test_the_card_says_it_first_and_keeps_what_it_found(world):
+    ops.accept_config(world, project_config.load(world)["sha256"])
+    request = ops.request(world, "Invented request.", title="Invented")["request"]
+    pending = ops.route(world, request, "images-demo")["pending_id"]
+    ops.approve(world, pending, ops.pending(world, pending)["payload"]["plan_sha256"])
+    out = ops.run_next(world)
+    assert out["status"] == "ok", out
+    item = ops.pending(world, out["pending_id"])
+    assert item["payload"]["notes"][0] == ["RUN_IMAGE_SMALL_TEXT", {}]
+    assert item["payload"]["small_text"] == [{"path": f"{FOLDER}/one.png", "found": 13, "wanted": 36}]
+    assert item["body"].startswith(phrases.en("RUN_IMAGE_SMALL_TEXT") + "\n\n")
