@@ -184,6 +184,7 @@ BRAND_TEXTS_SECRET: The texts were not saved: one of them seems to hold a passwo
 BRAND_TEXTS_TITLE: Texts the brand wrote
 BRAND_VOICE_NOT_DEFINED: How the brand speaks is not defined yet. Say this in the guide, and make up no rule and no example.
 BY_HAND_CHOSEN: You chose to publish this week by hand.
+BY_HAND_NOT_ASKED: The program that publishes did not start or did not answer, so nothing was prepared to go out. Start this step again, or publish this week by hand.
 BY_HAND_NOT_CONNECTED: The account that publishes is not connected, so nothing was prepared to go out. Connect it, or publish this week by hand.
 BY_HAND_NOT_WAITING: This step does not wait for an account, so there is nothing to change.
 CAN_CARD: Yes: a card is approved or rejected with its own buttons, or by replying "yes" or "no" (with no question mark) while it is the last message.

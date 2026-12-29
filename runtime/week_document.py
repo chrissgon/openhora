@@ -120,6 +120,20 @@ def week_rows(calendar_text: str, monday_day: str) -> tuple:
     return posts, missing
 
 
+HANDED = ("scheduled", "published")      # the calendar statuses the publishing skill writes for a post it gave to the publisher
+
+
+def handed_over(calendar_text: str, monday_day: str) -> bool:
+    """Whether the calendar says a post of that Monday-to-Sunday was given to the publisher (HANDED). ValueError of parse_calendar."""
+    start = datetime.date.fromisoformat(monday_day)
+    end = start + datetime.timedelta(days=6)
+    for row in topics_document.parse_calendar(calendar_text)["slots"]:
+        stamp = topics_document.stamp_of(row["when"])
+        if row["status"] in HANDED and stamp is not None and start <= stamp.date() <= end:
+            return True
+    return False
+
+
 FIX_ROWS = "fix the calendar's rows (the plan's template has ten cells), or plan fewer posts for the week"
 
 

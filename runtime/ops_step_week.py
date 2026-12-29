@@ -25,6 +25,7 @@ import week_summary  # noqa: E402
 WEEK_PARENT_KIND = "prepare-week"      # the names of runtime/step_prepare_week.py's and runtime/step_week_post.py's kinds, which this module cannot import (a test holds them equal)
 WEEK_CHILD_KIND = "week-post"
 LIVE_STATES = ("requested", "planned", "ready", "running", "waiting", "blocked")
+BEGUN_STATES = ("running", "waiting", "blocked", "done")      # WeekPosts.live(begun=True)
 ATTACH_KIND = "attach-image"      # runtime/step_attach_image.py's kind: the images of a week that were refused are read from its tasks
 
 
@@ -89,13 +90,16 @@ class WeekPosts:
         return [{"task": r["id"], "key": r["key"], "content": (r.get("step_args") or {}).get("post"), "state": r["state"]}
                 for r in self._tasks(caller["parent_id"]) if r.get("step_kind") == WEEK_CHILD_KIND]
 
-    def live(self, content: str, approved: bool = False) -> bool:
+    def live(self, content: str, approved: bool = False, begun: bool = False) -> bool:
         """Whether a task of another request, of the kind `week-post` or `publish-post`, for this post is still alive (not done, failed or cancelled): its card
         is open or waiting to open, so this request opens none. With `approved` a task that is done counts too (a week published by hand: a done task is a post approved
-        and scheduled, which the runtime publishes). The caller's own request is not asked: the same post twice is the same task there (`add`)."""
+        and scheduled, which the runtime publishes). The caller's own request is not asked: the same post twice is the same task there (`add`).
+        With `begun` (#1695) the question is whether the publisher may have been given the post: a task of any request that is done, or started and not
+        ended (running, waiting for its approval or for an unknown outcome, or blocked)."""
         caller, store, conn = self._caller(), self._ctx["store"], self._ctx["conn"]
+        states = BEGUN_STATES if begun else LIVE_STATES + ("done",) if approved else LIVE_STATES
         return any(r.get("step_kind") in (WEEK_CHILD_KIND, "publish-post") and (r.get("step_args") or {}).get("post") == content
-                   and r.get("parent_id") != caller["parent_id"] and r.get("state") in (LIVE_STATES + ("done",) if approved else LIVE_STATES) for r in store.tasks_list(conn))
+                   and (begun or r.get("parent_id") != caller["parent_id"]) and r.get("state") in states for r in store.tasks_list(conn))
 
     def refusals(self) -> list:
         """The images refused by the `attach-image` tasks of the caller's request that are done, each cut to {"post", "limit", "found", "allowed"} and

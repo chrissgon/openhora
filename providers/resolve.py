@@ -511,6 +511,18 @@ def invoke(path, verb, args, *, config=None, timeout=600, env=None, run=None, st
     return out
 
 
+def starts(path, *, env=None, timeout=600, run=None) -> bool:
+    """Whether the provider script at `path` can be started at all: it is started with `--help` alone, which every provider answers with exit 0
+    and which asks no service and reads no credential. False for any other end: its packages could not be fetched, its folder cannot be read,
+    it gave no answer in `timeout` seconds. Nothing it prints is read."""
+    try:
+        argv = interpreter_for(path) + [str(path), "--help"]
+        done = _run(argv, timeout, env) if run is None else run(argv)
+    except (ProviderCallError, OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
 def call(cls: str, verb, args, *, root=None, implementation=None, platform=None, config=None, timeout=600,
          env=None, run=None, stdin=None) -> dict:
     """Resolve the class (see resolve: `implementation` names one, `platform` is the operating system), start the

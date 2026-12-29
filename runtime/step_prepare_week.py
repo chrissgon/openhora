@@ -54,6 +54,9 @@ DATA_MAX = 256 * 1024
 TOKEN_KEY = "BY_HAND_NOT_CONNECTED"      # the sentence of an account that is not connected; runtime/refusal_note.py says it in the person's language
 TOKEN_NEXT = ("The account that publishes is not connected, so nothing was prepared to go out. Connect it, or publish this week by hand."
               " (providers/publisher/auth.py; retry --task {task} --by-hand)")      # the sentence is the table's (a test ties them); commands stay outside it
+NOT_ASKED_KEY = "BY_HAND_NOT_ASKED"      # the sentence of a publisher that could not be asked at all (#1695), said as TOKEN_KEY's is
+NOT_ASKED_NEXT = ("The program that publishes did not start or did not answer, so nothing was prepared to go out. Start this step again, or publish"
+                  " this week by hand. (retry --task {task} --by-hand)")
 
 
 def check(args) -> dict:
@@ -167,6 +170,19 @@ def _text_of(ctx: steps.Context, content: str):
         return None, {"status": "refused", "reason": "post_not_text"}
 
 
+def _begun(ctx: steps.Context, week, found: dict) -> bool:
+    """Whether the publisher may already have been given a post of this week, by openhora's own records (the publisher's ledger cannot be read when
+    it cannot be asked): a task of one of the week's posts that reached it, or a calendar row of the week that says so. Such a week is not offered
+    by hand. A calendar that cannot be read now counts as begun."""
+    if any(week.live(post["content"], begun=True) for post in found["posts"]):
+        return True
+    try:
+        calendar = steps.read_file(ctx, week_document.CALENDAR, publish_document.CONTENT_MAX).decode("utf-8")
+        return week_document.handed_over(calendar, ctx.args["week"])
+    except (steps.StepFailure, ValueError):
+        return True
+
+
 def _check(ctx: steps.Context, state: dict) -> dict:
     platform, found = ctx.args["platform"], state["steps"]["read"]["result"]
     rules = _rules(ctx, platform)
@@ -182,6 +198,8 @@ def _check(ctx: steps.Context, state: dict) -> dict:
     except Exception as e:      # a service error carries a closed `code`
         code = getattr(e, "code", "")
         if code != "not_configured":
+            if getattr(e, "unasked", False) and not _begun(ctx, week, found):
+                raise steps.StepFailure("not_asked", "publisher", "publisher", NOT_ASKED_NEXT.format(task=ctx.task_id), said=(NOT_ASKED_KEY, {})) from None
             raise steps.StepFailure(code if code in ("provider_failed", "refused") else "provider_failed", "publisher", "publisher", "") from None
         token = {"problem": "not_configured"}
     out = []

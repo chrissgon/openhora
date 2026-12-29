@@ -6,9 +6,12 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_week_by_hand.py
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 import standin_tree as st
+from standin_publisher import PUBLISHER
 from test_prepare_week import SLOTS, children, data_dir, open_decisions, run_parent, store, week_task, write_week
 from test_prepare_week_manual import NOW, set_clock, waiting
 from test_publish_post import ops, ops_core, ops_steps, scheduled_jobs, steps, world  # noqa: F401  (the fixture)
@@ -190,3 +193,85 @@ def test_by_hand_cancels_only_the_posts_of_its_own_step_when_a_request_has_two(u
     ops.retry(unconnected["path"], task, by_hand=True, channel="terminal")
     assert task_row(unconnected, mine)["state"] == "cancelled" and task_row(unconnected, theirs)["state"] == "planned"
     assert task_row(unconnected, other)["state"] != "cancelled"
+
+
+# ---- a publisher that could not be asked at all (#1695): its program does not start, or gives no answer in time -------------------------------------
+NO_START = "raise SystemExit({code})\n"      # a launcher that could not fetch the program's packages ends so, before one line of the program runs
+NO_ANSWER = "import sys, time\nif '--check' in sys.argv: time.sleep(30)\n"
+
+
+@pytest.fixture
+def real(world, monkeypatch):  # noqa: F811
+    """The world with the real PublisherReader over the stand-in publisher's file, which a test breaks."""
+    set_clock(monkeypatch, NOW)
+    write_week(world)
+    yield world
+
+
+def break_publisher(world, text):
+    """The stand-in publisher with `text` before its first import: the file still names its platform, so it still resolves."""
+    assert "\nimport " in PUBLISHER
+    (world["provider"] / "standin.py").write_text(PUBLISHER.replace("\nimport ", "\n" + text + "import ", 1), encoding="utf-8")
+
+
+@pytest.mark.parametrize("code", (1, 2))
+def test_a_publisher_that_cannot_start_offers_the_week_by_hand_and_the_request_ends(real, code):
+    break_publisher(real, NO_START.format(code=code))
+    task, request = week_task(real)
+    out = run_parent(real, task)
+    assert out["ok"] is False and out["code"] == "not_asked", out
+    row = task_row(real, task)
+    said = refusal_note.note(row)
+    assert phrases.en("BY_HAND_NOT_ASKED") in said and f"retry --task {task} --by-hand" in said and "auth.py" not in said
+    assert phrases.TABLE["pt-BR"]["BY_HAND_NOT_ASKED"] in refusal_note.note(row, None, "pt-BR")
+    assert refusal_note.whole([{**row, "note": said}], None, True) == {task: phrases.en("BY_HAND_NOT_ASKED").rstrip(".")}
+    assert ops.task(real["path"], task)["task"]["by_hand"] is True
+    ops.retry(real["path"], task, by_hand=True, channel="terminal")
+    assert run_parent(real, task)["done"] is True
+    assert task_row(real, request)["state"] == "done" and open_decisions(real) == [] and scheduled_jobs(real) == []
+
+
+def test_a_publisher_that_gives_no_answer_offers_the_week_by_hand(real, monkeypatch):
+    monkeypatch.setattr(ops_step_seams, "PUBLISHER_TIMEOUT", 2)
+    break_publisher(real, NO_ANSWER)
+    task, _ = week_task(real)
+    assert run_parent(real, task)["code"] == "not_asked"
+
+
+@pytest.mark.parametrize("code, word", ((1, "provider_failed"), (2, "refused")))
+def test_a_publisher_that_starts_and_fails_stays_as_it_was(real, code, word):
+    break_publisher(real, f"import sys\nraise SystemExit(0 if '--help' in sys.argv else {code})\n")
+    task, _ = week_task(real)
+    out = run_parent(real, task)
+    assert out.get("code") == word, out
+    with pytest.raises(ops_core.OpsError):
+        ops.retry(real["path"], task, by_hand=True, channel="terminal")
+
+
+@pytest.mark.parametrize("state", ("done", "waiting", "blocked"))      # a `running` task with no process is ended by the next start
+def test_a_week_the_publisher_has_begun_to_take_is_not_offered_by_hand(real, state):
+    """An earlier request's task of one post of this week was handed to the publisher (or its outcome is not known)."""
+    ctx = ops_core.context(real["path"])
+    other = steps.add_task(ctx["store"], ctx["conn"], "publish-post", {"post": f"docs/marketing/content/{next(iter(SLOTS))}.md", "platform": "linkedin"},
+                           key="one", title="One post", text="Publish it.")["task"]
+    s, conn = store(real)
+    with conn:
+        conn.execute("UPDATE tasks SET state = ? WHERE id = ?", (state, other))
+    break_publisher(real, NO_START.format(code=2))
+    task, _ = week_task(real)
+    assert run_parent(real, task)["code"] == "refused"
+    assert "by_hand" not in ops.task(real["path"], task)["task"]
+    with pytest.raises(ops_core.OpsError):
+        ops.retry(real["path"], task, by_hand=True, channel="terminal")
+
+
+@pytest.mark.parametrize("status", ("scheduled", "published"))
+def test_a_week_the_calendar_says_was_handed_over_is_not_offered_by_hand(real, status):
+    calendar = Path(real["path"]) / "docs" / "marketing" / "calendar.md"
+    text = calendar.read_text(encoding="utf-8")
+    assert "| drafted |" in text
+    calendar.write_text(text.replace("| drafted |", f"| {status} |", 1), encoding="utf-8")
+    break_publisher(real, NO_START.format(code=2))
+    task, _ = week_task(real)
+    assert run_parent(real, task)["code"] == "refused"
+    assert "by_hand" not in ops.task(real["path"], task)["task"]

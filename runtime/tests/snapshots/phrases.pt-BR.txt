@@ -184,6 +184,7 @@ BRAND_TEXTS_SECRET: Os textos não foram guardados: um deles parece ter uma senh
 BRAND_TEXTS_TITLE: Textos que a marca escreveu
 BRAND_VOICE_NOT_DEFINED: Ainda não está definido como a marca fala. Diga isso no guia, e não invente nenhuma regra nem exemplo.
 BY_HAND_CHOSEN: Você escolheu publicar esta semana à mão.
+BY_HAND_NOT_ASKED: O programa que publica não abriu ou não respondeu, então nada foi preparado para sair. Comece este passo de novo ou publique esta semana à mão.
 BY_HAND_NOT_CONNECTED: A conta que publica não está conectada, então nada foi preparado para sair. Conecte a conta ou publique esta semana à mão.
 BY_HAND_NOT_WAITING: Este passo não está esperando uma conta, então não há o que mudar.
 CAN_CARD: Sim: um pedido de aprovação é aprovado ou rejeitado pelos botões dele, ou com a resposta "sim" ou "não" (sem ponto de interrogação) enquanto ele é a última mensagem.

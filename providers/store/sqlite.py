@@ -2425,15 +2425,16 @@ def pending_lapse(conn: sqlite3.Connection, pending_id: int, *, now: str) -> dic
 
 
 def offers_by_hand(task: dict) -> bool:
-    """Whether `retry --by-hand` takes this task row (step_args and step_state read): a `prepare-week` step that failed with `not_configured` and is not by hand yet."""
+    """Whether `retry --by-hand` takes this task row (step_args and step_state read): a `prepare-week` step that failed with `not_configured` (the account is not
+    connected) or `not_asked` (the publisher could not be asked at all) and is not by hand yet."""
     return (task.get("step_kind") == "prepare-week" and task.get("state") == "failed" and (task.get("step_args") or {}).get("manual") != "yes"
-            and ((task.get("step_state") or {}).get("failure") or {}).get("code") == "not_configured")
+            and ((task.get("step_state") or {}).get("failure") or {}).get("code") in ("not_configured", "not_asked"))
 
 
 def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None, by_hand: tuple | None = None) -> dict:
     """Make a failed or blocked task ready again, or, when the runtime derived waits for it (each {"kind", "awaited_id",
     "path", "reason"}), planned with those waits, in the same transaction. With by_hand (the task's note, the refusal), only a
-    `prepare-week` step that failed with `not_configured`: its arguments get `manual: yes` and its steps begin again (the
+    `prepare-week` step that `offers_by_hand`: its arguments get `manual: yes` and its steps begin again (the
     cycle is kept), and the `week-post` tasks of this step still `planned` are cancelled, so that no post goes out twice, in the same
     transaction; any other task is refused with nothing changed. Returns {"task_id", "state",
     "previous"}."""
