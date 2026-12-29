@@ -13,7 +13,6 @@ Sibling of runtime/ops.py; no shell imports this file. Standard library only. Ru
 """
 from __future__ import annotations
 
-import importlib
 import os
 import sys
 
@@ -22,6 +21,7 @@ import autonomy  # noqa: E402
 import imported  # noqa: E402
 import lab  # noqa: E402
 import ops_core as core  # noqa: E402
+import ops_models  # noqa: E402
 import phrases  # noqa: E402
 import skill_meta  # noqa: E402
 
@@ -29,12 +29,12 @@ import skill_meta  # noqa: E402
 CAPS = {"cap: runs per day": ("RUN_CAP_RUNS", "max_runs_per_day"), "cap: usd per day": ("RUN_CAP_USD", "max_usd_per_day")}
 
 
-def word(ctx: dict, task: dict, billing, keys, checked: bool, past_the_limit: bool):
+def word(ctx: dict, task: dict, billing, day: dict, checked: bool, past_the_limit: bool):
     """Why the rules of the task's agent hold this start (a word of autonomy.may_start), or None. A start by hand (`checked`
     false) asks for the daily caps alone, so a stopped agent and a route no manifest bills start as they did; with
-    `past_the_limit` no cap holds. A task of no area agent is held by nothing here."""
+    `past_the_limit` no cap holds. A task of no area agent is held by nothing here. `day`: ops_runs._agents_of_the_day."""
     cfg = ctx["cfg"]
-    found = importlib.import_module("ops_runs")._agents_of_the_day(ctx, keys).get(task.get("agent"))
+    found = day.get(task.get("agent"))
     if found is None:
         return None
     ok, why = autonomy.may_start(task["agent"], cfg["area_agents"], found["facts"] if checked else {"enabled": True},
@@ -44,9 +44,9 @@ def word(ctx: dict, task: dict, billing, keys, checked: bool, past_the_limit: bo
     return why
 
 
-def hold(ctx: dict, task: dict, billing, keys, checked: bool, past_the_limit: bool, requested):
+def hold(ctx: dict, task: dict, billing, day: dict, checked: bool, past_the_limit: bool, requested):
     """The refusal of a start the rules of the task's agent hold, or None. At a cap it names the limit (`named`)."""
-    why = word(ctx, task, billing, keys, checked, past_the_limit)
+    why = word(ctx, task, billing, day, checked, past_the_limit)
     if why is None:
         return None
     held = {"ran": None, "reason": why, "held": True, "task": task["id"]}
@@ -75,18 +75,18 @@ def passed_over(capped) -> dict:
     return {"passed_over": {"task": capped[0]["id"], "reason": capped[1]}} if capped else {}
 
 
-def word_of_next(ctx: dict, task: dict, requested):
+def word_of_next(ctx: dict, task: dict, requested, day: dict):
     """The cap that keeps run-next from choosing this task, or None; a routing that cannot be made is left to the run, which
     says why. Only to choose: the check that counts is made under the claim lock."""
     if not task.get("skill") or task.get("agent") not in ctx["cfg"]["area_agents"]:
         return None
     keys = core._keys()
     try:
-        routing = importlib.import_module("ops_models").route(ctx, task["skill"], skill_meta.declared(imported.skill_dir(ctx["cfg"], task["skill"])),
+        routing = ops_models.route(ctx, task["skill"], skill_meta.declared(imported.skill_dir(ctx["cfg"], task["skill"])),
                                                               keys, task, requested)
     except (skill_meta.SkillError, lab.LabError, core.OpsError, OSError):
         return None
-    return word(ctx, task, routing["billing"], keys, False, False)
+    return word(ctx, task, routing["billing"], day, False, False)
 
 
 if __name__ == "__main__":

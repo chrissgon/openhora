@@ -616,7 +616,7 @@ def _start(ctx: dict, task_id: int, requested, checked: bool, past_the_limit: bo
             cache = {}
             running = [r for r in running_and_effects(ctx, cache) if r["id"] != task_id]
             holders = core._stored(ctx, store.task_slot_holders)
-            if prepared is not None and (held := daily_limit.hold(ctx, task, prepared["routing"]["billing"], keys, checked, past_the_limit, requested)):
+            if prepared is not None and (held := daily_limit.hold(ctx, task, prepared["routing"]["billing"], _agents_of_the_day(ctx, keys), checked, past_the_limit, requested)):
                 return held
             ok, why = parallel.admit(item_of(task, cache, cfg), running, holders, cfg["area_agents"], cfg["max_running"])
             if not ok or (prepared is not None and (why := request_money.gate(ctx, task, prepared["routing"], requested))):      # the money, for a start by hand too
@@ -666,7 +666,7 @@ def run_next(project: str, requested=None, past_the_limit: bool = False) -> dict
         holders = core._stored(ctx, store.task_slot_holders)
         for task in sorted(ready, key=lambda t: t["id"]):
             ok, word = parallel.admit(item_of(task, cache, cfg), running, holders, cfg["area_agents"], cfg["max_running"])
-            if ok and not past_the_limit and (cap := daily_limit.word_of_next(ctx, task, requested)):      # before the money, which asks the person
+            if ok and not past_the_limit and (cap := daily_limit.word_of_next(ctx, task, requested, _agents_of_the_day(ctx))):      # before the money, which asks the person
                 ok, word, capped = False, cap, capped or (task, cap)
             if ok and not (word := request_money.gate_next(ctx, task, requested)):
                 chosen = task["id"]
