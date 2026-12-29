@@ -143,7 +143,7 @@ def opened(path: str) -> list:
 
 
 def review_card(path: str, key: str = "review"):
-    ids = {i["task_id"]: i for i in opened(path) if i["kind"] == "review" and i["title"].startswith(REVIEW)}
+    ids = {i["task_id"]: i for i in opened(path) if i["kind"] == "review"}
     ctx = ops_core.context(path)
     return next((i for task_id, i in ids.items() if ops_core._stored(ctx, ctx["store"].task_get, task_id)["key"] == key), None)
 
@@ -280,7 +280,7 @@ def test_a_review_that_changed_code_waits_for_the_person(tree):
     go(path)
     card = review_card(path)
     assert card["payload"]["send_back"] == "person" and states(path, request)["review"] == "waiting"
-    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_ASKS_CHANGES"]
+    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_ASKS_CHANGES", "REVIEW_MAY_GO_BACK"]
 
 
 def test_code_an_earlier_run_of_the_review_changed_is_never_sent_back_by_itself(tree):
@@ -292,7 +292,7 @@ def test_code_an_earlier_run_of_the_review_changed_is_never_sent_back_by_itself(
     go(path)
     card = review_card(path)
     assert card["payload"]["verdict"] == "request changes" and card["payload"]["send_back"] == "person", card["payload"]
-    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_ASKS_CHANGES"] and "review-repair-1" not in states(path, request)
+    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_ASKS_CHANGES", "REVIEW_MAY_GO_BACK"] and "review-repair-1" not in states(path, request)
 
 
 def held_card(tree, path: str, request: int) -> None:
@@ -399,7 +399,7 @@ def test_a_verdict_that_cannot_be_read_is_sent_back_only_by_the_person(tree, ver
     go(path)
     card = review_card(path)
     assert card["payload"]["verdict"] is None and card["payload"]["send_back"] == "person"
-    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_NOT_READ"] and states(path, request)["review"] == "waiting"
+    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_NOT_READ", "REVIEW_MAY_GO_BACK"] and states(path, request)["review"] == "waiting"
     ops.release(path, card["id"], send_back=True)
     assert states(path, request)["review-repair-1"] == "ready"
 
@@ -495,7 +495,7 @@ def test_a_failed_repair_gives_the_review_back_and_the_request_can_still_end(tre
     assert rows["review-repair-1"]["state"] == "cancelled" and rows["review"]["state"] == "waiting", states(path, request)
     assert rows["review-repair-1"]["id"] not in rows["review"]["depends_on"]
     card = review_card(path)
-    assert card["payload"]["send_back"] == "person" and [n[0] for n in card["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED"]
+    assert card["payload"]["send_back"] == "person" and [n[0] for n in card["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED", "REVIEW_MAY_GO_BACK"]
     assert card["body"].startswith(phrases.en("REVIEW_REPAIR_FAILED")) and phrases.en("REVIEW_ASKS_CHANGES_AUTO") not in card["body"]
     (tree["adapter"] / "broken").unlink()
     if then == "release":
@@ -515,7 +515,7 @@ def test_a_failed_repair_keeps_the_note_of_a_document_that_waits(tree):
     (documents / "change.md").write_text("the person's own text\n")      # the run may not write over it (#1486)
     path, request = failed_repair(tree, ignored_docs=True)
     card = review_card(path)
-    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED", "RUN_DOCUMENTS_WAIT"], card["payload"]["notes"]
+    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED", "REVIEW_MAY_GO_BACK", "RUN_DOCUMENTS_WAIT"], card["payload"]["notes"]
     assert (documents / "change.md").read_text() == "the person's own text\n"
     ops.release(path, card["id"])
     assert (documents / "change.md").read_text() != "the person's own text\n"
@@ -533,7 +533,7 @@ def test_a_failed_repair_keeps_the_list_its_card_promises_at_the_end(tree, monke
     break_repair(tree)
     go(path)
     card = review_card(path)
-    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED", "RUN_FILES_WITH_A_KEY"]
+    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED", "REVIEW_MAY_GO_BACK", "RUN_FILES_WITH_A_KEY"]
     assert card["body"].rstrip().endswith("\n\n- not given to this task: checks/cases.json") and card["body"].count("- not given to this task") == 1
     assert not long or len(card["body"].encode("utf-8")) == 400
 
@@ -725,7 +725,7 @@ def test_a_second_repair_that_fails_gives_back_what_the_last_review_said(tree):
     ops.release(path, second["id"], send_back=True)
     go(path)
     card = review_card(path)
-    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED"] and card["payload"]["run_dir"] == second["payload"]["run_dir"]
+    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED", "REVIEW_MAY_GO_BACK"] and card["payload"]["run_dir"] == second["payload"]["run_dir"]
 
 
 @pytest.mark.parametrize("who", ["a sender without release", "no sender"])
@@ -798,3 +798,27 @@ def test_a_blocked_set_is_never_what_a_review_is_held_against(tmp_path):
     old, bad, mine = stored("old", 1, False), stored("bad", 2, True), stored("mine", 3, False)
     assert [(s["removed"], before["removed"]) for s, before in changeset.of_task([mine, bad, old], 3)] == [(["mine"], ["old"])]
     assert changeset.of_task([mine], 3)[0][1] is None and changeset.of_task([old], 3) == []
+
+
+@pytest.mark.parametrize("verdict, key, title", [("request changes", "REVIEW_ASKS_CHANGES", "TITLE_REVIEW_CHANGES"), ("maybe", "REVIEW_NOT_READ", "TITLE_REVIEW_NOT_CLEAR")])
+def test_the_card_names_every_answer_it_takes_and_its_title_says_what_the_review_said(tree, monkeypatch, verdict, key, title):
+    path, request = repairing(tree, first=page(verdict))
+    (tree["adapter"] / f"{REVIEW}.1.reply").write_text("The review is written.\n\n1. Which group? Recommended: all, because the request says so.\n")
+    go(path)
+    card = review_card(path)
+    assert "sent_back" in card["actions"] and card["payload"]["ending"] == "draft_with_questions"
+    assert card["body"].startswith(phrases.en(key) + "\n\n" + phrases.en("REVIEW_MAY_GO_BACK") + "\n\n")
+    assert card["title"] == phrases.en(title) and "draft" not in card["title"]
+    refusal_note = st.load("refusal_note")
+    with phrases.scope("pt-BR"):
+        assert phrases.heading(card["title"]) == phrases.text(title)
+        assert phrases.text("REVIEW_MAY_GO_BACK") in refusal_note.decision(card, {}, "pt-BR")["body"]
+    assert refusal_note.unnoted(card).startswith("The review is written."), "no later run is given the card's own words"
+
+
+def test_a_card_that_cannot_go_back_does_not_say_it(tree, monkeypatch):
+    path, _request = repairing(tree)
+    monkeypatch.setattr(ops_send_back, "offered", lambda *a, **k: None)
+    go(path)
+    card = review_card(path)
+    assert "sent_back" not in card["actions"] and phrases.en("REVIEW_MAY_GO_BACK") not in card["body"] and card["title"] == phrases.en("TITLE_REVIEW_CHANGES")

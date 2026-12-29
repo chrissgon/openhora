@@ -59,7 +59,8 @@ FINDINGS_MAX = 40000      # bytes of the findings in the repair's text
 LEFT_OUT = "(the beginning of the findings was left out)"
 CUT_END = "(the end was left out)"
 VERDICT_LINE = "> ## Verdict"
-OWN_NOTES = ("REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_NOT_READ", "REVIEW_REPAIR_FAILED")      # the review's own note
+MAY_GO_BACK = "REVIEW_MAY_GO_BACK"      # said on every card that takes `sent_back`: the sentence beside it names the other answers
+OWN_NOTES = ("REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_NOT_READ", "REVIEW_REPAIR_FAILED", "REVIEW_MAY_GO_BACK")      # the review's own notes
 SERIOUS = ("blocking", "high")
 PLACE = re.compile(r"`?(?:\./)?([^\s`:|]+):[0-9]+(?:[-:,][0-9]+)*`?")
 
@@ -240,7 +241,7 @@ def given_up(ctx: dict) -> list:
         if not sent:
             continue
         first = sent[-1]
-        notes = [["REVIEW_REPAIR_FAILED", {}]] + [n for n in first["payload"].get("notes") or [] if n[0] not in OWN_NOTES]
+        notes = [["REVIEW_REPAIR_FAILED", {}], [MAY_GO_BACK, {}]] + [n for n in first["payload"].get("notes") or [] if n[0] not in OWN_NOTES]
         body = refusal_note.noted(notes, refusal_note.unnoted(first))
         listed = first["payload"].get("withheld_list")      # the note of the files with a key says that they are listed at the end
         tail = f"\n\n{listed}" if listed else ""

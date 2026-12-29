@@ -477,11 +477,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
         unread = "error" in ((made or {}).get("summary") or {})      # nothing came back: that note alone says what to do
         started = (code or {}).get("current")      # the work began on an older commit of the project
         moved = bool(started) and started.get("project_commit") != code["project_commit"] and not unread
-        verdict, notes = None, []      # a review that does not approve says so on top of its card (autonomy.review_action holds it)
+        verdict, notes, heading = None, [], None      # a review that does not approve says so on top of its card (autonomy.review_action holds it)
         if skill == autonomy.REVIEW_SKILL and ending not in ("question", "gate"):
             verdict = endings.review_verdict(_written_texts(result, meta)[1])
             if verdict not in autonomy.PASSING and not unread:      # its sentence offers a release, which is refused
                 notes = [["REVIEW_ASKS_CHANGES" if verdict == "request changes" else "REVIEW_NOT_READ", {}]]
+                heading = phrases.en("TITLE_REVIEW_CHANGES" if verdict == "request changes" else "TITLE_REVIEW_NOT_CLEAR")
         back, review_files = None, []      # #1449: whether this review's work may be sent back to be repaired
         if skill == autonomy.REVIEW_SKILL and ending not in ("question", "gate") and verdict not in autonomy.PASSING and not unread \
                 and made is not None and not changeset.held_back(made["summary"]):
@@ -498,6 +499,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 back = "person"
             if back == "auto":
                 notes = [["REVIEW_ASKS_CHANGES_AUTO", {}]]
+            if back:
+                notes.append([ops_send_back.MAY_GO_BACK, {}])
         # #1589: why a code step waits, by its fixed line alone, whatever the ending. Never where a release is refused: both sentences offer one.
         if asks_left and ending not in ("question", "gate") and left != endings.NOTHING_LEFT and not changeset.held_back((made or {}).get("summary")):
             goes_on = ending == "draft_with_questions" and bool(task.get("draft_passes"))      # that step does not stop the work
@@ -559,7 +562,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         # draft) or answers it, and the next run is given the answer. A run that stopped at its confirmation gate
         # (ending `gate`) opens a review too until stage 4 of the platform plan turns it into an `effect`.
         decision = {"kind": "question" if ending == "question" else "review",
-                    "title": brand_texts.title(cfg) if no_voice else f"{skill}: {ending.replace('_', ' ')}",
+                    "title": brand_texts.title(cfg) if no_voice else heading or f"{skill}: {ending.replace('_', ' ')}",
                     "body": body.encode("utf-8")[:store.BODY_MAX].decode("utf-8", errors="ignore") if cut else body,
                     "payload": {"ending": ending, "why": why, "returned": returned, "kept": kept, "run_dir": dest,
                                 "entered": out["entered"], "left_out": out["left_out"], "state": out["state"],

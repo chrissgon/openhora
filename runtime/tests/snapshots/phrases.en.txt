@@ -1155,6 +1155,7 @@ RETRY_NOTHING: Number 12 cannot run again now: only a task that failed or was st
 RETRY_READY: Task 12 is already ready to run.
 REVIEW_ASKS_CHANGES: The review asked for changes, so the work stopped here. See below what it found. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_ASKS_CHANGES_AUTO: The review asked for changes. See below what it found. Where your settings allow it, the work goes back without you to be fixed and reviewed again. You can release it anyway, cancel the request, or answer here to have the review done again.
+REVIEW_MAY_GO_BACK: In the terminal, you can also send the work back to be fixed and reviewed again.
 REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_NOT_TESTED: We have not tested model-x, which does the review. Read its review with care.
 REVIEW_REPAIR_FAILED: The work went back after the review, but the fix did not finish, so the work stopped here. See below what the review found. You can release it anyway, cancel the request, or answer here to have the review done again.
@@ -1307,6 +1308,8 @@ TITLE_MAIL_SEND: Mail: send from your account
 TITLE_NO_DELIVERY_ROUTED: No delivery was routed
 TITLE_REROUTE_ACCEPT: Accept the tasks of delivery 2, routed after its brief
 TITLE_REROUTE_FAILED: Delivery 2 was not routed after its brief
+TITLE_REVIEW_CHANGES: The review asked for changes
+TITLE_REVIEW_NOT_CLEAR: It is not clear whether the review approves the work
 TITLE_ROUTER_ASKS: The planning agent asks
 TITLE_ROUTE_UNRECOGNISED: The planning agent's answer was not understood
 TITLE_TODO_ADD: Tasks: add a task

@@ -1,0 +1,8 @@
+{
+  "package": "real-review-5",
+  "table": {
+    "REVIEW_MAY_GO_BACK": "No terminal, você também pode mandar o trabalho de volta para ser corrigido e revisado de novo.",
+    "TITLE_REVIEW_CHANGES": "A revisão pediu mudanças",
+    "TITLE_REVIEW_NOT_CLEAR": "Não está claro se a revisão aprova o trabalho"
+  }
+}
