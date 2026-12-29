@@ -1164,6 +1164,7 @@ PROJECT_ASIDE_OTHERS: Os seus outros projetos funcionam normalmente: para usar u
 PROJECT_NONE: Esse projeto não existe. Projetos: Acme Launch, Beta Site.
 PROJECT_NOW: Suas mensagens vão para Ana Lima. Projetos: Acme Launch, Beta Site.
 PROJECT_SET: Suas mensagens agora vão para Ana Lima.
+PR_CARD_TITLE: Proposta de alteração: Quarterly review
 PR_DOCUMENTS_STAY: Este pedido também escreveu estes documentos. Eles não fazem parte deste pull request e continuam no projeto:
 PR_DOCUMENTS_WAIT: Estes documentos não fazem parte deste pull request. Eles só mudam no projeto quando você aprovar:
 PR_FILES_NOT_PLACED: Este trabalho também alterou os arquivos abaixo, mas o texto novo não entrou no projeto. Dizer sim não coloca esse texto lá. Você pode pedir essas alterações em um pedido novo, depois que este trabalho estiver no projeto:

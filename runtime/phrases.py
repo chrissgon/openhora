@@ -1122,6 +1122,7 @@ STATUS = {
 DEFAULT = language.DEFAULT
 HEADINGS = ("TITLE_",)      # the family of keys for the headings of a decision that code writes whole
 BODIES = ("BODY_",)         # ... and for a body that code writes whole, with nothing of a person's or a model's in it
+WITH_WORDS = ("PR_CARD_TITLE",)      # a heading code writes around the words of a change: only its own words are said in the language
 BEFORE = {"TITLE_ROUTER_ASKS": "The router asks", "TITLE_ROUTE_UNRECOGNISED": "The route was not recognised",      # what these keys said before: a decision stored then keeps
           "BODY_NOT_NAMED": "The planning agent did not name a flow or a skill for request {request}"}      # its words, and is still known by them
 LOCALIZED = ("ATT_", "RM_", "ACCT_")      # the families of keys `localize` knows by their English sentence
@@ -1351,11 +1352,14 @@ def is_title(title, key: str) -> bool:
 
 def heading(title, cfg=None):
     """The title of a decision as it is rendered for a person: when code wrote it whole (a key of the family TITLE_, such as "The planning agent asks"), in the project's
-    language; a title with a flow, a skill or any person's or model's word in it, and any title in a project whose language has no table, comes back as it was. The
+    language; a title of WITH_WORDS keeps the words after its own, which are said in the language. Any other title with a flow, a skill or any person's or model's
+    word in it, and any title in a project whose language has no table, comes back as it was. The
     stored title is never changed: a card's hash is made of it."""
     if not isinstance(title, str) or tag(cfg) not in TABLE or tag(cfg) == DEFAULT:
         return title
     found = _match(title, HEADINGS)
+    if not found:
+        found = next(((key, hit.groupdict()) for key in WITH_WORDS for hit in [_pattern(key).fullmatch(title)] if hit), None)
     return text(found[0], cfg, **found[1]) if found else title
 
 
