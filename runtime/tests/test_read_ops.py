@@ -236,6 +236,29 @@ def test_the_skills_operation_reports_the_proof_as_the_proof_module_gives_it(tre
 # --- costs ------------------------------------------------------------------------------------------------------------
 
 
+def test_the_skills_read_says_ok_on_the_other_build_of_the_published_image(tree, monkeypatch, tmp_path):
+    other = "sha256:" + "7" * 64
+    build = lambda digest: {"manifest_digest": digest, "config_digest": "sha256:" + "3" * 64}  # noqa: E731
+    lock = tmp_path / "image-lock.json"
+    lock.write_text(json.dumps({"repository": "ghcr.io/example-owner/openhora-eval", "images": {"d" * 64: {
+        "index_digest": "sha256:" + "1" * 64, "platforms": {"linux/arm64": build(st.STANDIN_IMAGE), "linux/amd64": build(other)}}}}))
+    monkeypatch.setattr(lab, "lock_path", lambda: str(lock))
+    monkeypatch.setattr(lab, "image", lambda: {"name": "standin", "digest": other, "platform": "linux/amd64"})
+    assert ops.skills(str(tree["project"]))["checks"]["image"] == "ok"
+
+
+def test_the_connections_read_says_the_other_build_is_the_evidences_as_the_proof_does(tree, monkeypatch, tmp_path):
+    other = "sha256:" + "7" * 64
+    build = lambda digest: {"manifest_digest": digest, "config_digest": "sha256:" + "3" * 64}  # noqa: E731
+    lock = tmp_path / "image-lock.json"
+    lock.write_text(json.dumps({"repository": "ghcr.io/example-owner/openhora-eval", "images": {"d" * 64: {
+        "index_digest": "sha256:" + "1" * 64, "platforms": {"linux/arm64": build(st.STANDIN_IMAGE), "linux/amd64": build(other)}}}}))
+    monkeypatch.setattr(lab, "lock_path", lambda: str(lock))
+    monkeypatch.setattr(lab, "image", lambda: {"name": "standin", "digest": other, "platform": "linux/amd64",
+                                               "evidence_platform": "linux/amd64"})
+    assert ops.connections(str(tree["project"]))["image"] == {"name": "standin", "present": True, "evidence": True}
+
+
 def test_the_costs_operation_recomputes_from_the_prices_and_counts_what_is_unknown(tree, utc, monkeypatch):
     path = str(tree["project"])
     prices = st.load("prices")

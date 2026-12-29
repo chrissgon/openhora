@@ -502,8 +502,8 @@ def skills(project: str) -> dict:
     project's `language` setting, None when not set: the request form's first language option)}. The proof is the entry runtime/proof.py keeps
     (proof.row), one pair for every model of the gate file, with the price of the one price table (runtime/prices.json)
     and its expected cost read now; never recomputed here. The measurement check is the
-    status script's; the image check is made once for the machine: "ok" when the eval image is on it and is the image
-    the evidence of every skill that has evidence was measured in, else the reason (a skill with no evidence has
+    status script's; the image check is made once for the machine: "ok" when the eval image is on it and it, or its
+    other published build (decision D20), is one the evidence of every skill that has evidence was measured in, else the reason (a skill with no evidence has
     nothing to compare and is `needs a test` anyway). Calls no model and no provider, and starts no network call."""
     ctx = core.context(project)
     cfg = ctx["cfg"]
@@ -526,7 +526,8 @@ def skills(project: str) -> dict:
                     "manifest": os.path.isfile(manifest.path(core.ROOT, name)),
                     "proof": read["pairs"], "recommended": read["recommended"],
                     "runs_here": len(core._stored(ctx, ctx["store"].task_runs_of_skill, name))})
-    others = sorted(name for name, images in evidence.items() if images and digest not in images)
+    here = set(lab.same_image(digest))      # either build of the published image (decision D20)
+    others = sorted(name for name, images in evidence.items() if images and not here & set(images))
     if digest is None:
         image = "the eval image is not on this machine"
     elif others:
@@ -680,8 +681,8 @@ def connections(project: str) -> dict:
     documents; else the environment, the platform default or the only implementation): provider is the
     implementation or None, found whether its file exists, note how it was chosen or why it was not. secrets: see
     _secret_rows; the names are the registry's, never a value. image: whether the eval image is on this machine and
-    whether its digest is the one the evidence of the skills in scope was measured in (None when it is not
-    present). platform: machine is the architecture of this machine as the system names it; evidence is the platform
+    whether it, or its other published build (decision D20), is one the evidence of the skills in scope was
+    measured in (None when it is not present). platform: machine is the architecture of this machine as the system names it; evidence is the platform
     the lab evidence was made on; here is the platform the eval image runs as on this machine without emulation, in
     the evidence's os/arch form (see _image_platform_here); same is true when here equals evidence, false when both
     are known and differ, None when either is unknown. service: what the local service found at its start
@@ -722,7 +723,7 @@ def connections(project: str) -> dict:
     present = seen["digest"] is not None
     return {"classes": classes, "secrets": secrets, "secrets_note": note, "warnings": _price_warnings(ctx),
             "image": {"name": seen.get("name"), "present": present,
-                      "evidence": (seen["digest"] in evidence) if present else None},
+                      "evidence": bool(evidence & set(lab.same_image(seen["digest"]))) if present else None},
             "platform": _platform_row(platform_module.machine(), sys.platform, seen.get("evidence_platform")),
             "service": dict(SERVICE[os.path.realpath(cfg["project"])]) if os.path.realpath(cfg["project"]) in SERVICE else None}
 
