@@ -459,7 +459,6 @@ TABLE = {
     "NW_ASK_END": "O fim precisa ser depois do começo. A que horas termina?",
     "NW_ASK_EVENT": "Qual evento? Diga o número (peça \"lista os eventos\" para ver).",
     "NW_ASK_FILE_NAME": "Qual o nome do arquivo? Diga com a extensão (por exemplo \"notas.md\"), ou diga \"documento google\".",
-    "NW_ASK_FILE": "Qual arquivo você quer dizer?",
     "NW_ASK_ATTACHMENT": "Qual arquivo?",
     "NW_NO_HELD": "Não tenho nenhum arquivo seu aguardando. Envie o arquivo e diga onde salvar.",
     "NW_WHICH_FILE": "Qual arquivo? Escolha na mensagem dele:",

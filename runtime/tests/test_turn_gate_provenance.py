@@ -174,7 +174,10 @@ def run_line(env, op):
     return reply, extras
 
 
-@pytest.mark.parametrize("op", sorted(GOOD))
+OPENED_BY_A_LINE = sorted(set(GOOD) - {ops_natural_writes.NOT_FROM_A_LINE})          # 1506: no line reaches the resolver of this one
+
+
+@pytest.mark.parametrize("op", OPENED_BY_A_LINE)
 def test_a_planted_result_with_every_origin_right_opens_its_card(world, moment, monkeypatch, op):  # noqa: F811
     env = Env(world, monkeypatch, CONFIGS["default"], "two")
     args, origins = GOOD[op]
@@ -183,7 +186,7 @@ def test_a_planted_result_with_every_origin_right_opens_its_card(world, moment, 
     assert box["reached"] == 1 and env.calls == [(op, args)] and extras.get("resend") == 7, (reply, env.calls)      # the control: the stand-in's card is made
 
 
-@pytest.mark.parametrize("op", sorted(GOOD))
+@pytest.mark.parametrize("op", OPENED_BY_A_LINE)
 def test_a_planted_result_with_an_argument_missing_its_origin_or_of_an_origin_its_key_may_not_have_opens_no_card(world, moment, monkeypatch, capsys, op):  # noqa: F811
     env = Env(world, monkeypatch, CONFIGS["default"], "two")
     args, origins = GOOD[op]

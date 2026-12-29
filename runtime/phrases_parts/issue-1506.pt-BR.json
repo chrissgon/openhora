@@ -1,0 +1,3 @@
+{"package": "issue-1506", "table": {
+  "IX_NO_FILE_REPLACE": "Eu não troco o texto de um arquivo por mensagem, porque o resto do arquivo poderia se perder. Nada foi alterado. Você pode fazer isso no terminal."
+}, "same_as_english": []}
