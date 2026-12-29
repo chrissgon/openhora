@@ -46,6 +46,7 @@ import unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import costs  # noqa: E402  (the same folder)
 import hidden_text  # noqa: E402
+import operations  # noqa: E402  (the line that names the command of the changed lines)
 import phrases  # noqa: E402
 import steps  # noqa: E402  (note_text: the note a failure record makes)
 
@@ -230,9 +231,10 @@ def asks(item: dict) -> bool:
 
 def unnoted(item: dict) -> str:
     """The body of a decision without the stored sentences noted() put before it, and without the list of the files that look like they
-    hold a key (`withheld_list`), whose names are for the person alone: what the run itself said."""
+    hold a key (`withheld_list`), whose names are for the person alone, and without the line that says how to see the changed lines: what the run
+    itself said."""
     payload, body = item.get("payload"), item.get("body")
-    body = body if isinstance(body, str) else ""
+    body = "\n".join(line for line in body.split("\n") if line != operations.SEE_CHANGES) if isinstance(body, str) else ""
     listed = payload.get("withheld_list") if isinstance(payload, dict) else None
     if isinstance(listed, str) and listed:
         before, found, after = body.rpartition(listed)

@@ -213,7 +213,7 @@ def body(doc: dict, sha256: str) -> str:
     if doc.get("documents"):
         lines += ["", phrases.en("PR_DOCUMENTS_WAIT")]
         lines += [f"- {hidden_text.line_path(item['path'])}" for item in doc["documents"]]
-    lines += ["", f"Hash of this effect: {sha256}",
+    lines += ["", operations.SEE_CHANGES, "", f"Hash of this effect: {sha256}",
               "Approve exactly this: " + operations.command_line(
                   "approve", "<project>", pending_id="<this pending decision's id>", sha256=sha256),
               "Or answer with what to change, or reject it: nothing is sent until you approve."]

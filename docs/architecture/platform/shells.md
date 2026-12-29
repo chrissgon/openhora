@@ -334,6 +334,7 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `artifact` | `--path` | `artifact` |
 | `clock` | - | `clock` |
 | `task-history` | `--task` | `task_history` |
+| `changes` | `--id` `[--file]` | `changes` |
 | `stop-runs` | `[--all]` | `stop_runs` |
 | `service-check` | `[--dispatch-every]` | `service_check` |
 | `source-add` | `--source` `--type` `--origin` `[--description]` | `source_add` |

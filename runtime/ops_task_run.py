@@ -62,6 +62,7 @@ import endings
 import imported
 import lab
 import manifest
+import operations
 import other_models
 import path_rule
 import phrases
@@ -1103,7 +1104,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         first = (str(getattr(e, "reason", None) or getattr(e, "strerror", None) or "").splitlines() or [""])[0]
         why = f"the change set could not be computed: {first or type(e).__name__}"
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
-    summary = {"file": file, "sha256": made["sha256"], "files": len(made["files"]), "removed": len(made["removed"]),
+    summary = {"file": file, "sha256": made["sha256"], "project_commit": code["project_commit"] if file else (current or {}).get("project_commit"), "files": len(made["files"]), "removed": len(made["removed"]),
                "blocked": made["blocked"], "kept": made.get("kept", False), **({"can_go_without": True} if made.get("can_go_without") and not code["gate"] else {}), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
                **({"left_out": _shown(left)} if left else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
@@ -1114,6 +1115,8 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
     listed += [f"- {changeset.CARD_WORDS[item['state']]}: {hidden_text.line_path(item['path'])}" for item in left]
     if len(listed) > LISTED_MAX:
         listed = listed[:LISTED_MAX] + [f"- and {len(listed) - LISTED_MAX} more"]
+    if made["files"] or made["removed"] or made["refused"]:
+        listed.append(operations.SEE_CHANGES)      # in the list: a card that is cut keeps it
     return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"],
             "held": made["held"], "files": made["files"], "removed": made["removed"]}
 

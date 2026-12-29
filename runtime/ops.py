@@ -1522,6 +1522,7 @@ from ops_sources import (  # noqa: E402,F401
 # The files sent through a messaging app (runtime/ops_attachments.py): the held list, the hold, the add and the discard.
 from ops_attachments import attachment_add, attachment_discard, attachment_hold, attachments  # noqa: E402,F401
 from ops_activity import _with_done, clock, task_history  # noqa: E402,F401  (PAGE-TODAY: what happened, and when)
+from ops_changes import changes, changes_text  # noqa: E402,F401  (SHOW-CHANGES-1: the changed lines of a card)
 # Reminders (runtime/ops_reminders.py): the three operations, and what the messaging bridge asks of the store to send them.
 from ops_reminders import (  # noqa: E402,F401
     remind,
