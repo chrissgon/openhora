@@ -55,7 +55,7 @@ import { PLANNING, shownName } from "./chrome.js";
  * was handed over (`handed`).
  * @typedef {{ projectName: string, now: Date, lan?: boolean, can?: (op: string, kind?: string) => boolean, stateOf?: (agent: string) => string | undefined,
  *   back?: string | null, left?: number, busy?: string | null, failure?: Failure | null, flows?: string[] | null, choosing?: boolean, plain?: boolean,
- *   done?: string | null, reopened?: boolean, credits?: unknown, scan?: unknown, handed?: string | null, request?: string | null }} CardOptions
+ *   done?: string | null, reopened?: boolean, changes?: import("../../blocks/decision-card.js").ChangesState | null, credits?: unknown, scan?: unknown, handed?: string | null, request?: string | null }} CardOptions
  */
 
 /**
@@ -288,6 +288,21 @@ export function localReadsOf(item, lan, can) {
   return { credits: Boolean(effect.assets || effect.audio) && can("video-credits"), scan: Boolean(effect.scan) && can("video-render-scan") };
 }
 
+/** The line the service writes on each card that holds changed files (`runtime/operations.py` SEE_CHANGES): how a terminal shows them. The page has a button. */
+const SEE_CHANGES = /^See the changed lines: python3 runtime\/cli\.py changes [^\n]*$\n?/m;
+
+/**
+ * Whether an open decision holds changed files whose lines can be shown (SHOW-CHANGES-2): the review of a code job and a pull request.
+ * @param {PendingItem | null | undefined} item
+ * @returns {boolean}
+ */
+export function holdsChanges(item) {
+  return isObject(item) && isOpen(item) && ["effect", "review", "question"].includes(text(item.kind)) && SEE_CHANGES.test(text(item.body));
+}
+
+/** The body of a review or a question as the card draws it: without the line for a terminal, when the button stands in its place. @param {PendingItem} item @param {boolean} shows */
+const bodyOf = (item, shows) => (shows ? text(item.body).replace(SEE_CHANGES, "") : text(item.body));
+
 /** The strings of a list, the rest left out. @param {unknown} value @returns {string[]} */
 const linesOf = (value) => listOf(value).filter((line) => typeof line === "string" && line !== "");
 
@@ -349,6 +364,8 @@ export function cardOf(item, options) {
     busy: options.busy || null, failure: options.failure || null,
   };
   if (options.request) model.request = options.request;
+  const shows = Boolean(options.changes) && holdsChanges(item) && can("changes");
+  if (shows) model.changes = options.changes;
   if (kind === "effect") {
     /** @type {EffectContent} */
     const effect = { variant: text(item.effect_word) === "deliver" ? "deliver" : "publish", text: text(item.body) };
@@ -357,9 +374,9 @@ export function cardOf(item, options) {
     model.effect = effect;
   }
   else if (kind === "plan") model.plan = planOf(item, stateOf, can("approve", "go-ahead"));
-  else if (kind === "review") { const review = reviewOf(item); if (options.handed) review.handed = options.handed; model.review = review; model.text = text(item.body); }
+  else if (kind === "review") { const review = reviewOf(item); if (options.handed) review.handed = options.handed; model.review = review; model.text = bodyOf(item, shows); }
   else if (route) model.route = { reply: text(item.body), choosing: Boolean(options.choosing && options.flows), flows: options.flows || [] };
-  else model.text = text(item.body);
+  else model.text = bodyOf(item, shows);
   if (taken || !isOpen(item)) {
     const outcome = route && options.done === "route" ? "routed" : route && options.done === "cancel-request" ? "cancelled"
       : text(item.resolution) || taken || text(item.status);

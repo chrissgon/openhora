@@ -9,6 +9,9 @@
     ],
     "operations_table.NOT_OPERATIONS": [
       "changes_text"
+    ],
+    "mcp.CHANNEL_ARG": [
+      "changes"
     ]
   }
 }
