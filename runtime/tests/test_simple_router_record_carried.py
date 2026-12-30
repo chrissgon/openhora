@@ -24,7 +24,9 @@ OF_THE_ANSWERS = {"answers", "opinions"}      # measured on the text of quick_an
 
 def problems(record: dict) -> list:
     """What a record says about the test of 2026-12-25 that is not true."""
-    same_choice = all(record[k] == OLD[k] for k in ("router_sha256", "list_sha256"))
+    measured = next((e["found"]["removed"]["list_sha256"] for e in record["models"].values() if "removed" in e["found"]),
+                    record["list_sha256"])     # the list of the figures, when lines of a removed skill left it since
+    same_choice = record["router_sha256"] == OLD["router_sha256"] and measured == OLD["list_sha256"]
     same_answer = record["answer_sha256"] == OLD["answer_sha256"]
     found = []
     for model, entry in record["models"].items():
