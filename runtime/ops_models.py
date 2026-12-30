@@ -141,10 +141,10 @@ def _removed_lines_hold(record: dict) -> bool:
     after the lines of skills or flows that no longer exist left the tested list. It says nothing for a record with no
     `found.removed`. With one, every model holds the same entry, today's list is the measured list minus exactly the lines
     named there (rebuilt and hashed here) and no named line's skill or flow is in the checkout. It raises no band."""
-    held = [entry["found"].get("removed") for entry in record["models"].values()]
-    if all(removed is None for removed in held):
-        return True
     try:
+        held = [entry["found"].get("removed") for entry in record["models"].values()]
+        if all(removed is None for removed in held):
+            return True
         removed = held[0]
         if any(other != removed for other in held) or removed["by"] != "maintainer" or not (removed["date"] and removed["reason"]):
             return False

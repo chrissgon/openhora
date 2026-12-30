@@ -70,6 +70,7 @@ def test_the_shipped_marks_hold_without_the_line_that_left(tmp_path, monkeypatch
     LINES[1:],
 ], ids=["a-line-added", "a-text-changed", "another-line-gone"])
 def test_another_list_is_no_test_even_with_its_hash_in_the_record(tmp_path, monkeypatch, lines):
+    """The third hash, the measured one, is held by the pinned `MEASURED` of the test of the shipped marks."""
     path = tmp_path / "other.json"
     path.write_text(json.dumps({"version": 1, "entries": lines}), encoding="utf-8")
     now = sr.list_sha256(str(path))
@@ -107,6 +108,14 @@ def test_the_entry_is_the_same_on_every_model(tmp_path, monkeypatch, change):
     record = copy.deepcopy(SHIPPED)
     change(record["models"][sorted(record["models"])[0]]["found"])
     assert nothing_holds(bands(tmp_path, monkeypatch, record=record))
+
+
+@pytest.mark.parametrize("found", [None, [], "text"], ids=["null", "a-list", "a-text"])
+def test_a_model_whose_found_is_no_object_raises_nothing_and_marks_no_model_reliable(tmp_path, monkeypatch, found):
+    record = copy.deepcopy(SHIPPED)
+    record["models"][sorted(record["models"])[0]]["found"] = found
+    got = bands(tmp_path, monkeypatch, record=record)
+    assert len(got) == len(SHIPPED["models"]) and "reliable" not in got.values()
 
 
 def test_a_skill_that_still_exists_keeps_no_mark(tmp_path, monkeypatch):
