@@ -56,7 +56,6 @@
     {"id": "mkt-video-animations", "shape": "capability", "text": "Direct the edit of a recorded short video: where each card, picture, transition, zoom and sound goes, from its script, transcript and intonation (a proposal file only, nothing rendered)"},
     {"id": "mkt-video-media-explain", "shape": "capability", "text": "Explain the text and QR codes a scan found in a short video's pictures, clips or finished render, and why each may matter, before the person approves them (it decides nothing)"},
     {"id": "mkt-video-media-search", "shape": "capability", "text": "Find pictures or short clips on the web for a short video's cutaways from given words (nothing downloaded)"},
-    {"id": "mkt-vote-round", "shape": "capability", "text": "An audience vote closed: write the post on the winning topic and propose the next round"},
     {"id": "ops-ci-pipeline", "shape": "capability", "text": "Set up or change the CI pipeline"},
     {"id": "ops-pull-request", "shape": "capability", "text": "Open a pull request"},
     {"id": "ops-repo-baseline", "shape": "capability", "text": "Secure a repository before it is published: secret scan, pinned checks, branch rules, signed commits, security policy"},

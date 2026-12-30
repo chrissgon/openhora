@@ -500,7 +500,7 @@ def test_the_file_holds_the_two_lines_added_after_the_measure_in_the_list_s_orde
     assert {e["id"]: e["text"] for e in held if e["id"] in ("product-roadmap", "eng-security-review")} == {
         "product-roadmap": "What to build first and why; prioritization",
         "eng-security-review": "Triage dependency security alerts (advisories, vulnerable packages): update or dismiss, with evidence"}
-    assert len(held) == 63
+    assert len(held) == 62
     for shape in ("flow", "capability"):
         ids = [e["id"] for e in held if e["shape"] == shape]
         assert ids == sorted(ids)
@@ -509,7 +509,7 @@ def test_the_file_holds_the_two_lines_added_after_the_measure_in_the_list_s_orde
 def test_on_this_checkout_the_whole_file_is_offered_and_nothing_waits():
     """A renamed id, a skill that can no longer be planned or a new one that the file lacks fails here."""
     offer = sr.offered({}, str(ROOT))
-    assert sorted(e["id"] for e in offer) == sorted(e["id"] for e in sr.load_list()) and len(offer) == 63
+    assert sorted(e["id"] for e in offer) == sorted(e["id"] for e in sr.load_list()) and len(offer) == 62
     assert sr.waiting({}, str(ROOT)) == []
 
 

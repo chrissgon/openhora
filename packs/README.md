@@ -11,7 +11,7 @@ packs/brand.txt       the five skills of the brand flow (flows/brand.json), `bra
 packs/design.txt      the design chain: the four skills of the design flow (flows/design.json) and the PRD and the two steps after the brief (`product-prd`, `design-execute`, `design-handoff`), `product-backlog` (flows/new-project.json) and `product-roadmap`: the scope of the task runtime's design area agent
 packs/planning.txt    the router skill, the brief, the critique and the research (`core-orchestrator`, `core-clarify`, `core-critique`, `core-research`): the scope of the task runtime's planning agent
 packs/code.txt        the two skills of the code-change flow (flows/code-change.json) and the engineering skills of the build-feature, improve-code and fix-bug flows, and `eng-codebase-map`: the scope of the task runtime's engineering area agent
-packs/marketing.txt   the two skills the marketing area agent's handlers run (`mkt-engage`, `mkt-vote-round`) and the weekly routine of the published posts: the scope of the task runtime's marketing area agent; not in the packs in use
+packs/marketing.txt   the skill the marketing area agent's handler runs (`mkt-engage`): the scope of the task runtime's marketing area agent; not in the packs in use
 packs/content.txt     the three skills that write content through a task (`mkt-content-plan`, `mkt-social-copy`, `mkt-messaging`): the scope of the task runtime's content area agent; `mkt-publish` is in no pack, it stays a code path of the runtime
 ```
 

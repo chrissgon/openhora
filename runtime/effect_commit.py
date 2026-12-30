@@ -68,7 +68,7 @@ def _usage(reason: str):
 
 def content_sha256(files_sha256: dict, message_sha256: str) -> str:
     """The one hash of a commit's whole content: the sha256 of the JSON text of {"files", "message"}, keys sorted, no
-    spaces, ASCII escapes. runtime/handlers/published_posts.py computes the same, since a handler imports nothing here."""
+    spaces, ASCII escapes. A handler that builds such a document computes the same hash itself, since it imports nothing here."""
     text = json.dumps({"files": files_sha256, "message": message_sha256}, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode("ascii")).hexdigest()
 

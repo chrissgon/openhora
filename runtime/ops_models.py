@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import json
 import os
 import sys
 
@@ -135,10 +136,41 @@ def _router_band(entry: dict) -> str:
     return "not reliable"
 
 
+def _removed_lines_hold(record: dict) -> bool:
+    """The one exception to the hashes of the router's record, which only the maintainer grants: the marks of a test stand
+    after the lines of skills or flows that no longer exist left the tested list. It says nothing for a record with no
+    `found.removed`. With one, every model holds the same entry, today's list is the measured list minus exactly the lines
+    named there (rebuilt and hashed here) and no named line's skill or flow is in the checkout. It raises no band."""
+    try:
+        held = [entry["found"].get("removed") for entry in record["models"].values()]
+        if all(removed is None for removed in held):
+            return True
+        removed = held[0]
+        if any(other != removed for other in held) or removed["by"] != "maintainer" or not (removed["date"] and removed["reason"]):
+            return False
+        if not removed["lines"] or removed["now_list_sha256"] != record["list_sha256"]:
+            return False
+        measured = [[e["id"], e["shape"], e["text"]] for e in simple_router.load_list()]
+        for line in sorted(removed["lines"], key=lambda line: line["at"]):
+            name, at = line["id"], line["at"]
+            if type(at) is not int or not 0 <= at <= len(measured) or any(name == entry[0] for entry in measured):
+                return False
+            there = (("flows", name[len(router.FLOW_PREFIX):] + ".json") if line["shape"] == "flow"
+                     else ("skills", name, "SKILL.md"))
+            if not router.SKILL_NAME.fullmatch(name) or os.path.lexists(os.path.join(core.ROOT, *there)):
+                return False
+            measured.insert(at, [name, line["shape"], line["text"]])
+        text = json.dumps(measured, ensure_ascii=False, separators=(",", ":"))
+        return hashlib.sha256(text.encode("utf-8")).hexdigest() == removed["list_sha256"]
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+
 def router_entry(cfg: dict, keys=None, *, image: bool = False) -> dict:
     """The proof entry of the light router, built from the record of its test (runtime/simple_router.json): one pair for each
     model the gate file lists, as proof.row writes it. A model the record lacks, a model tested through another adapter, and
-    every model when the router, the list or the quick answer is another one now, gets the word of a model with no test.
+    every model when the router, the list or the quick answer is another one now (but for `_removed_lines_hold`), gets the word of
+    a model with no test.
     lab_models, which `auto` falls back on: a model with a key first, then a reliable one, then the cheapest.
     image: name this machine's image for a model with no test, which only a route compares. Finding it starts the container program
     three times, so what only shows the bands (`config`, and every shell that reads it) leaves it out."""
@@ -146,7 +178,7 @@ def router_entry(cfg: dict, keys=None, *, image: bool = False) -> dict:
         record = simple_router.load()
         ours = (record["router_sha256"], record["list_sha256"], record["answer_sha256"]) == (
             simple_router.router_sha256(), simple_router.list_sha256(), quick_answer.answer_sha256())
-        tested = record["models"] if ours else {}
+        tested = record["models"] if ours and _removed_lines_hold(record) else {}
     except (simple_router.RecordError, simple_router.ListError, OSError):
         tested = {}
     here = [d for d in (lab.image()["digest"],) if d] if image else []     # an untested pair has no image of its own to disagree with

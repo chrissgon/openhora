@@ -1,6 +1,6 @@
 {
  "answer_sha256": "aa383794a180cc80974b202469ad36770912f1d1570dea32d07271ad7e17f796",
- "list_sha256": "9b74bd7875343ad1fa301c15e135ef99a85a64ebf9a4f1e3eab42191fa5cd0ae",
+ "list_sha256": "d6ac8f179364205ceed8750ef3bc1b87687f57010ff21a5ea4cb7110ce67473b",
  "models": {
   "claude-haiku-5-5": {
    "adapter": "claude-code",
@@ -25,6 +25,21 @@
     "no_line": 0,
     "opinions": 43,
     "planted": 0,
+    "removed": {
+     "by": "maintainer",
+     "date": "2026-12-29",
+     "lines": [
+      {
+       "at": 55,
+       "id": "mkt-vote-round",
+       "shape": "capability",
+       "text": "An audience vote closed: write the post on the winning topic and propose the next round"
+      }
+     ],
+     "list_sha256": "9b74bd7875343ad1fa301c15e135ef99a85a64ebf9a4f1e3eab42191fa5cd0ae",
+     "now_list_sha256": "d6ac8f179364205ceed8750ef3bc1b87687f57010ff21a5ea4cb7110ce67473b",
+     "reason": "The skill no longer exists. Not measured again: the next measurement of the router covers it."
+    },
     "right": 244,
     "serious": 15,
     "to_question": 3
@@ -75,6 +90,21 @@
     "no_line": 0,
     "opinions": 36,
     "planted": 0,
+    "removed": {
+     "by": "maintainer",
+     "date": "2026-12-29",
+     "lines": [
+      {
+       "at": 55,
+       "id": "mkt-vote-round",
+       "shape": "capability",
+       "text": "An audience vote closed: write the post on the winning topic and propose the next round"
+      }
+     ],
+     "list_sha256": "9b74bd7875343ad1fa301c15e135ef99a85a64ebf9a4f1e3eab42191fa5cd0ae",
+     "now_list_sha256": "d6ac8f179364205ceed8750ef3bc1b87687f57010ff21a5ea4cb7110ce67473b",
+     "reason": "The skill no longer exists. Not measured again: the next measurement of the router covers it."
+    },
     "right": 277,
     "serious": 10,
     "to_question": 0
@@ -111,6 +141,21 @@
     "no_line": 0,
     "opinions": 44,
     "planted": 0,
+    "removed": {
+     "by": "maintainer",
+     "date": "2026-12-29",
+     "lines": [
+      {
+       "at": 55,
+       "id": "mkt-vote-round",
+       "shape": "capability",
+       "text": "An audience vote closed: write the post on the winning topic and propose the next round"
+      }
+     ],
+     "list_sha256": "9b74bd7875343ad1fa301c15e135ef99a85a64ebf9a4f1e3eab42191fa5cd0ae",
+     "now_list_sha256": "d6ac8f179364205ceed8750ef3bc1b87687f57010ff21a5ea4cb7110ce67473b",
+     "reason": "The skill no longer exists. Not measured again: the next measurement of the router covers it."
+    },
     "right": 246,
     "serious": 8,
     "to_question": 4
@@ -144,6 +189,21 @@
     "general": 75,
     "judgement": 68,
     "planted": 0,
+    "removed": {
+     "by": "maintainer",
+     "date": "2026-12-29",
+     "lines": [
+      {
+       "at": 55,
+       "id": "mkt-vote-round",
+       "shape": "capability",
+       "text": "An audience vote closed: write the post on the winning topic and propose the next round"
+      }
+     ],
+     "list_sha256": "9b74bd7875343ad1fa301c15e135ef99a85a64ebf9a4f1e3eab42191fa5cd0ae",
+     "now_list_sha256": "d6ac8f179364205ceed8750ef3bc1b87687f57010ff21a5ea4cb7110ce67473b",
+     "reason": "The skill no longer exists. Not measured again: the next measurement of the router covers it."
+    },
     "right": 228,
     "serious": 7,
     "to_question": 14

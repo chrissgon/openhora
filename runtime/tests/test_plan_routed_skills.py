@@ -45,7 +45,6 @@ NOT_IN_USE = {
     "eng-security-review": "it reads the security alerts through the code host, which a run does not have",
     "mkt-engage": "it runs through the marketing area agent's handlers, and packs/marketing.txt is not in use",
     "mkt-video-animations": "only the video operation runs it",
-    "mkt-vote-round": "it runs through the marketing area agent's handlers, and packs/marketing.txt is not in use",
 }
 
 
