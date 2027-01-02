@@ -262,6 +262,27 @@ def test_unknowns_are_never_checked_for_figures(tmp_path):
     assert errors_of(tmp_path, brief(unknowns=unknowns)) == []
 
 
+# A section that is not there under its English heading: its rules would check nothing.
+
+TEMPLATE_SECTIONS = ("Answer in brief", "Findings", "Contradictions", "Unknowns", "Implications", "Sources", "Method")
+
+
+def test_a_translated_brief_names_each_section_it_is_missing(tmp_path):
+    text = brief(answer="- Tailwind lidera o mercado (fact)", findings="- 62% usam Tailwind (fact)")  # validate: allow english-only -- a translated brief is the case under test
+    for english, translated in (("Answer in brief", "Resposta curta"), ("Findings by sub-question", "Achados"),
+                                ("Contradictions", "Divergências"), ("Unknowns", "Lacunas"), ("Implications for positioning", "Efeitos")):  # validate: allow english-only -- a translated brief is the case under test
+        text = text.replace(f"## {english}\n", f"## {translated}\n")
+    proc, data = run(tmp_path, text)
+    assert proc.returncode == 1, data
+    assert data["errors"] == [f"missing section '## {name}'" for name in TEMPLATE_SECTIONS[:5]]
+
+
+@pytest.mark.parametrize("name", TEMPLATE_SECTIONS)
+def test_each_section_of_the_template_is_required(tmp_path, name):
+    lines = [f"## Another {line[3:]}" if line.startswith(f"## {name}") else line for line in brief().split("\n")]
+    one_error(tmp_path, "\n".join(lines), f"missing section '## {name}'")
+
+
 # Usage errors: on stderr, exit 2, nothing on stdout, no report.
 
 @pytest.mark.parametrize("argv, fragment", [

@@ -14,6 +14,8 @@ Usage:
   --report <path>        also write the result as one JSON record to this path (the evidence convention)
 
 What fails the check:
+  - a section of the template that is not there (matched by the start of its heading): Answer in brief, Findings,
+    Contradictions, Unknowns, Implications, Sources, Method
   - a header without `Status: draft | limited` or `Search capability: full | partial | none`; a capability
     below `full` without `Status: limited`
   - no source entry (a line `[n] ...`) when the capability is `full`; a limited brief may have none
@@ -47,6 +49,8 @@ SCRIPT = "check_brief.py"
 SOURCE_RE = re.compile(r"^\[(\d+)\]\s")
 CITATION_RE = re.compile(r"\[(\d+)")
 CLAIM_SECTIONS = ("Answer in brief", "Findings")
+# Each rule below finds its section by its heading: a section that is absent or translated would be checked by none.
+TEMPLATE_SECTIONS = ("Answer in brief", "Findings", "Contradictions", "Unknowns", "Implications", "Sources", "Method")
 # A figure without a citation is checked in these two sections only. "Unknowns" is left out on purpose: an
 # unknown says what could not be established, and its numbers are part of the question, not a finding.
 FIGURE_SECTIONS = ("Contradictions", "Implications")
@@ -117,6 +121,11 @@ def check(text, today, recency_months):
         errors.append(f"header: Search capability must be one of {CAPABILITY_VALUES}, found {capability!r}")
     if limited and status != "limited":
         errors.append("header: a capability below 'full' requires Status: limited")
+
+    headings = [heading for heading, _ in sections(lines)]
+    for name in TEMPLATE_SECTIONS:
+        if not any(heading.startswith(name) for heading in headings):
+            errors.append(f"missing section '## {name}'")
 
     source_lines = [l for l in lines if SOURCE_RE.match(l)]
     if not source_lines and not limited:
